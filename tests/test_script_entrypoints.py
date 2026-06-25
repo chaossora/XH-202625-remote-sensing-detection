@@ -24,3 +24,27 @@ def test_evaluate_script_entrypoint_can_show_help():
 
     assert result.returncode == 0
     assert "Evaluate YOLO predictions" in result.stdout
+
+
+def test_train_script_entrypoint_can_show_help():
+    result = subprocess.run(
+        [sys.executable, "src/train.py", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert "Train a lightweight YOLO demo model" in result.stdout
+
+
+def test_infer_script_entrypoint_can_show_help():
+    result = subprocess.run(
+        [sys.executable, "src/infer.py", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert "Run YOLO inference for the demo validation split" in result.stdout
