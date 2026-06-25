@@ -10,6 +10,7 @@ python src/prepare_data.py --config configs/demo.yaml
 python src/train.py --config configs/demo.yaml
 python src/infer.py --config configs/demo.yaml
 python src/evaluate.py --config configs/demo.yaml
+python src/search_thresholds.py --config configs/demo.yaml
 python src/visualize.py --config configs/demo.yaml
 ```
 
@@ -26,18 +27,24 @@ pytest -q
 - `outputs/dataset_demo.yaml`: 给 Ultralytics 使用的派生数据集配置。
 - `outputs/predictions/*.txt`: 推理结果，格式为 `class x_center y_center width height confidence`。
 - `outputs/metrics/metrics.json` 和 `outputs/metrics/metrics.csv`: TP、FP、FN、Recall、FDR 指标。
+- `outputs/metrics/threshold_search.json` 和 `outputs/metrics/threshold_search.csv`: 多个置信度阈值下的评测结果。
 - `outputs/visualizations/*.jpg`: 叠加真值框和预测框的样例图。
+
+## 阈值搜索
+
+`src/search_thresholds.py` 会复用当前 `outputs/predictions/`，按 `configs/demo.yaml` 里的 `thresholds` 扫描置信度阈值，并输出 `outputs/metrics/threshold_search.csv/json`。推理前建议保持较低 `conf`，这样阈值搜索有足够候选框可过滤。
 
 ## 本机 Smoke 结果
 
 已在 CPU 上跑通过一轮小规模 demo：
 
-- 单元测试：`24 passed`。
+- 单元测试：`34 passed`。
 - 数据准备：4481 张图、4481 个标签文件、20933 个标注框。
-- Demo split：训练 320 张，验证 80 张。
+- Demo split：训练 320 张，验证 80 张；验证集分层统计为 ship=59、aircraft=305、vehicle=6。
 - 训练：`yolov8n.pt`，1 epoch，权重输出到 `runs/detect/demo/weights/best.pt`。
 - 推理：80 个预测文件，其中 17 个非空，共 46 个预测框。
-- 评测：Overall TP=44、FP=2、FN=321、Recall=0.1205、FDR=0.0435。
+- 评测：Overall TP=44、FP=2、FN=326、Recall=0.1189、FDR=0.0435。
+- 阈值搜索：已输出 `threshold_search.csv/json`，当前 0.001 阈值效果最好，其它配置阈值因预测框被过滤后 Recall 为 0。
 - 可视化：`outputs/visualizations/` 下输出 12 张样例图。
 
 ## 说明
