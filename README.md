@@ -11,6 +11,7 @@ python src/train.py --config configs/demo.yaml
 python src/infer.py --config configs/demo.yaml
 python src/evaluate.py --config configs/demo.yaml
 python src/search_thresholds.py --config configs/demo.yaml
+python src/search_group_thresholds.py --config configs/demo.yaml
 python src/visualize.py --config configs/demo.yaml
 ```
 
@@ -35,11 +36,16 @@ pytest -q
 - `outputs/predictions/*.txt`: 推理结果，格式为 `class x_center y_center width height confidence`。
 - `outputs/metrics/metrics.json` 和 `outputs/metrics/metrics.csv`: TP、FP、FN、Recall、FDR 指标。
 - `outputs/metrics/threshold_search.json` 和 `outputs/metrics/threshold_search.csv`: 多个置信度阈值下的评测结果。
+- `outputs/metrics/group_threshold_search.json` 和 `outputs/metrics/group_threshold_search.csv`: 分组置信度阈值组合搜索结果。
 - `outputs/visualizations/*.jpg`: 叠加真值框和预测框的样例图。
 
 ## 阈值搜索
 
 `src/search_thresholds.py` 会复用当前 `outputs/predictions/`，按 `configs/demo.yaml` 里的 `thresholds` 扫描置信度阈值，并输出 `outputs/metrics/threshold_search.csv/json`。推理前建议保持较低 `conf`，这样阈值搜索有足够候选框可过滤。
+
+## 分组阈值搜索
+
+`src/search_group_thresholds.py` 会复用当前 `outputs/predictions/`，分别枚举 `ship`、`aircraft`、`vehicle` 的置信度阈值组合，并输出 `outputs/metrics/group_threshold_search.csv/json`。这个步骤不重新训练、不重新推理，适合在 baseline 训练后快速寻找更好的 Recall/FDR 折中。
 
 ## 本机 Smoke 结果
 
