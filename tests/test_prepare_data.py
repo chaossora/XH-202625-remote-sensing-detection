@@ -1,0 +1,51 @@
+from pathlib import Path
+
+import pytest
+
+from src.prepare_data import ImageLabelPair, class_counts, create_split, discover_pairs
+
+
+def test_discover_pairs_matches_images_and_labels(tmp_path: Path):
+    root = tmp_path / "data"
+    (root / "images" / "train").mkdir(parents=True)
+    (root / "labels" / "train").mkdir(parents=True)
+    (root / "dataset.yaml").write_text("names: {0: HM}\n", encoding="utf-8")
+    (root / "images" / "train" / "a.jpg").write_bytes(b"jpg")
+    (root / "labels" / "train" / "a.txt").write_text("0 0.5 0.5 0.1 0.1\n", encoding="utf-8")
+
+    pairs = discover_pairs(root)
+
+    assert pairs == [ImageLabelPair(image=root / "images" / "train" / "a.jpg", label=root / "labels" / "train" / "a.txt")]
+
+
+def test_discover_pairs_fails_on_missing_label(tmp_path: Path):
+    root = tmp_path / "data"
+    (root / "images" / "train").mkdir(parents=True)
+    (root / "labels" / "train").mkdir(parents=True)
+    (root / "dataset.yaml").write_text("names: {0: HM}\n", encoding="utf-8")
+    (root / "images" / "train" / "a.jpg").write_bytes(b"jpg")
+
+    with pytest.raises(ValueError, match="missing labels"):
+        discover_pairs(root)
+
+
+def test_create_split_is_deterministic():
+    pairs = [ImageLabelPair(Path(f"img_{i}.jpg"), Path(f"img_{i}.txt")) for i in range(20)]
+
+    first = create_split(pairs, seed=7, train_limit=8, val_limit=4, val_ratio=0.2)
+    second = create_split(pairs, seed=7, train_limit=8, val_limit=4, val_ratio=0.2)
+
+    assert first == second
+    assert len(first.train) == 8
+    assert len(first.val) == 4
+    assert set(first.train).isdisjoint(first.val)
+
+
+def test_class_counts_reads_all_labels(tmp_path: Path):
+    label_a = tmp_path / "a.txt"
+    label_b = tmp_path / "b.txt"
+    label_a.write_text("0 0.5 0.5 0.1 0.1\n24 0.5 0.5 0.1 0.1\n", encoding="utf-8")
+    label_b.write_text("24 0.4 0.4 0.2 0.2\n", encoding="utf-8")
+    pairs = [ImageLabelPair(Path("a.jpg"), label_a), ImageLabelPair(Path("b.jpg"), label_b)]
+
+    assert class_counts(pairs) == {0: 1, 24: 2}
