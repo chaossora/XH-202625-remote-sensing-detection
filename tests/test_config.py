@@ -24,6 +24,10 @@ def test_load_config_resolves_relative_paths(tmp_path: Path):
                 "device: cpu",
                 "conf: 0.25",
                 "visualize_limit: 3",
+                "split_strategy: stratified_groups",
+                "required_val_groups: [ship, aircraft, vehicle]",
+                "min_val_instances_per_group: 3",
+                "thresholds: [0.001, 0.01, 0.1]",
                 "class_groups:",
                 "  ship: [0, 1]",
                 "  aircraft: [2]",
@@ -40,3 +44,7 @@ def test_load_config_resolves_relative_paths(tmp_path: Path):
     assert config.outputs_dir == tmp_path / "outputs"
     assert config.seed == 7
     assert config.class_groups["ship"] == [0, 1]
+    assert config.split_strategy == "stratified_groups"
+    assert config.required_val_groups == ["ship", "aircraft", "vehicle"]
+    assert config.min_val_instances_per_group == 3
+    assert config.thresholds == [0.001, 0.01, 0.1]
