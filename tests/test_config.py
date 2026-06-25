@@ -27,6 +27,7 @@ def test_load_config_resolves_relative_paths(tmp_path: Path):
                 "split_strategy: stratified_groups",
                 "required_val_groups: [ship, aircraft, vehicle]",
                 "min_val_instances_per_group: 3",
+                "min_train_instances_per_group: 2",
                 "thresholds: [0.001, 0.01, 0.1]",
                 "class_groups:",
                 "  ship: [0, 1]",
@@ -47,4 +48,20 @@ def test_load_config_resolves_relative_paths(tmp_path: Path):
     assert config.split_strategy == "stratified_groups"
     assert config.required_val_groups == ["ship", "aircraft", "vehicle"]
     assert config.min_val_instances_per_group == 3
+    assert config.min_train_instances_per_group == 2
     assert config.thresholds == [0.001, 0.01, 0.1]
+
+
+def test_baseline_config_loads():
+    config = load_config("configs/baseline.yaml")
+
+    assert config.train_limit == 1200
+    assert config.val_limit == 240
+    assert config.epochs == 20
+    assert config.batch == 8
+    assert config.imgsz == 640
+    assert config.conf == 0.001
+    assert config.split_strategy == "stratified_groups"
+    assert config.required_val_groups == ["ship", "aircraft", "vehicle"]
+    assert config.min_val_instances_per_group == 3
+    assert config.min_train_instances_per_group == 3

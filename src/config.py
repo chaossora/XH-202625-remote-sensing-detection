@@ -25,6 +25,7 @@ class DemoConfig:
     split_strategy: str
     required_val_groups: list[str]
     min_val_instances_per_group: int
+    min_train_instances_per_group: int
     thresholds: list[float]
     class_groups: dict[str, list[int]]
 
@@ -51,6 +52,7 @@ def load_config(path: str | Path) -> DemoConfig:
         "split_strategy",
         "required_val_groups",
         "min_val_instances_per_group",
+        "min_train_instances_per_group",
         "thresholds",
         "class_groups",
     ]
@@ -80,6 +82,7 @@ def load_config(path: str | Path) -> DemoConfig:
         split_strategy=str(data["split_strategy"]),
         required_val_groups=[str(group) for group in data["required_val_groups"]],
         min_val_instances_per_group=int(data["min_val_instances_per_group"]),
+        min_train_instances_per_group=int(data["min_train_instances_per_group"]),
         thresholds=[float(threshold) for threshold in data["thresholds"]],
         class_groups={
             str(group): [int(cls) for cls in classes]
