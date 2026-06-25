@@ -87,7 +87,7 @@ def _pair_with_label(tmp_path: Path, stem: str, cls: int) -> ImageLabelPair:
     return ImageLabelPair(Path(f"{stem}.jpg"), label)
 
 
-def test_create_stratified_split_includes_required_groups(tmp_path: Path):
+def test_create_stratified_split_includes_required_groups_in_train_and_val(tmp_path: Path):
     pairs = [
         _pair_with_label(tmp_path, "ship_1", 0),
         _pair_with_label(tmp_path, "ship_2", 2),
@@ -97,19 +97,25 @@ def test_create_stratified_split_includes_required_groups(tmp_path: Path):
         _pair_with_label(tmp_path, "vehicle_2", 24),
         _pair_with_label(tmp_path, "aircraft_3", 6),
         _pair_with_label(tmp_path, "ship_3", 3),
+        _pair_with_label(tmp_path, "vehicle_3", 24),
     ]
 
     split = create_stratified_split(
         pairs,
         seed=11,
-        train_limit=4,
+        train_limit=3,
         val_limit=3,
         required_groups=["ship", "aircraft", "vehicle"],
-        min_instances_per_group=1,
+        min_val_instances_per_group=1,
+        min_train_instances_per_group=1,
     )
 
     assert competition_group_counts(split.val)["ship"] >= 1
     assert competition_group_counts(split.val)["aircraft"] >= 1
     assert competition_group_counts(split.val)["vehicle"] >= 1
+    assert competition_group_counts(split.train)["ship"] >= 1
+    assert competition_group_counts(split.train)["aircraft"] >= 1
+    assert competition_group_counts(split.train)["vehicle"] >= 1
     assert len(split.val) == 3
-    assert len(split.train) == 4
+    assert len(split.train) == 3
+    assert {pair.image for pair in split.train}.isdisjoint({pair.image for pair in split.val})

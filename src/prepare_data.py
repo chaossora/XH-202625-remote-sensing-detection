@@ -115,51 +115,61 @@ def create_stratified_split(
     train_limit: int,
     val_limit: int,
     required_groups: list[str],
-    min_instances_per_group: int,
+    min_val_instances_per_group: int,
+    min_train_instances_per_group: int,
 ) -> Split:
     if not pairs:
         raise ValueError("Cannot split an empty dataset")
     shuffled = list(pairs)
     random.Random(seed).shuffle(shuffled)
-    selected: list[ImageLabelPair] = []
-    selected_keys: set[Path] = set()
+    used_keys: set[Path] = set()
+    val: list[ImageLabelPair] = []
+    train: list[ImageLabelPair] = []
 
-    def add_pair(pair: ImageLabelPair) -> None:
-        if pair.image in selected_keys:
-            return
-        if len(selected) >= val_limit:
-            return
-        selected.append(pair)
-        selected_keys.add(pair.image)
+    def add_pair(target: list[ImageLabelPair], pair: ImageLabelPair, limit: int) -> bool:
+        if pair.image in used_keys:
+            return False
+        if len(target) >= limit:
+            return False
+        target.append(pair)
+        used_keys.add(pair.image)
+        return True
 
-    for group in required_groups:
-        while competition_group_counts(selected).get(group, 0) < min_instances_per_group:
-            candidate = next(
-                (
-                    pair
-                    for pair in shuffled
-                    if pair.image not in selected_keys and group in groups_for_pair(pair)
-                ),
-                None,
-            )
-            if candidate is None:
-                break
-            add_pair(candidate)
-            if len(selected) >= val_limit:
-                break
+    def add_group_minimum(target: list[ImageLabelPair], limit: int, minimum: int) -> None:
+        for group in required_groups:
+            while competition_group_counts(target).get(group, 0) < minimum:
+                candidate = next(
+                    (
+                        pair
+                        for pair in shuffled
+                        if pair.image not in used_keys and group in groups_for_pair(pair)
+                    ),
+                    None,
+                )
+                if candidate is None:
+                    break
+                if not add_pair(target, candidate, limit):
+                    break
+
+    add_group_minimum(val, val_limit, min_val_instances_per_group)
+    add_group_minimum(train, train_limit, min_train_instances_per_group)
 
     for pair in shuffled:
-        if len(selected) >= val_limit:
+        if len(val) >= val_limit:
             break
-        add_pair(pair)
+        add_pair(val, pair, val_limit)
 
-    if not selected:
+    if not val:
         raise ValueError("Validation split would be empty")
-    remaining = [pair for pair in shuffled if pair.image not in selected_keys]
-    train = sorted(remaining[: min(train_limit, len(remaining))])
+
+    for pair in shuffled:
+        if len(train) >= train_limit:
+            break
+        add_pair(train, pair, train_limit)
+
     if not train:
         raise ValueError("Training split would be empty")
-    return Split(train=train, val=sorted(selected))
+    return Split(train=sorted(train), val=sorted(val))
 
 
 def class_counts(pairs: list[ImageLabelPair]) -> dict[int, int]:
@@ -242,7 +252,8 @@ def create_configured_split(config: DemoConfig, pairs: list[ImageLabelPair]) -> 
             train_limit=config.train_limit,
             val_limit=config.val_limit,
             required_groups=config.required_val_groups,
-            min_instances_per_group=config.min_val_instances_per_group,
+            min_val_instances_per_group=config.min_val_instances_per_group,
+            min_train_instances_per_group=config.min_train_instances_per_group,
         )
     if config.split_strategy == "random":
         return create_split(
