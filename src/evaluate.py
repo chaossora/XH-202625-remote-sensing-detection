@@ -12,7 +12,7 @@ from PIL import Image
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.config import ensure_dir, load_config
+from src.config import DemoConfig, ensure_dir, load_config
 from src.yolo_io import Detection, class_group, iou_xyxy, read_yolo_file, xywhn_to_xyxy
 
 METRIC_GROUPS = ("overall", "ship", "aircraft", "vehicle")
@@ -133,8 +133,10 @@ def prediction_path_for_image(predictions_dir: Path, image_path: Path) -> Path:
     return predictions_dir / f"{image_path.stem}.txt"
 
 
-def evaluate_predictions(config_path: str | Path) -> dict[str, dict[str, float | int]]:
-    config = load_config(config_path)
+def _evaluate_split_from_config(
+    config: DemoConfig,
+    min_confidence: float,
+) -> dict[str, dict[str, float | int]]:
     val_list = config.outputs_dir / "splits" / "val.txt"
     if not val_list.exists():
         raise FileNotFoundError(f"Validation split not found: {val_list}")
@@ -151,7 +153,15 @@ def evaluate_predictions(config_path: str | Path) -> dict[str, dict[str, float |
             width, height = image.size
         ground_truth = read_yolo_file(label_path, has_confidence=False)
         predictions = read_yolo_file(pred_path, has_confidence=True)
-        image_counts.append(evaluate_image(ground_truth, predictions, width=width, height=height))
+        image_counts.append(
+            evaluate_image(
+                ground_truth,
+                predictions,
+                width=width,
+                height=height,
+                min_confidence=min_confidence,
+            )
+        )
 
     summary = summarize_counts(merge_counts(image_counts))
     metrics_dir = ensure_dir(config.outputs_dir / "metrics")
@@ -166,12 +176,26 @@ def evaluate_predictions(config_path: str | Path) -> dict[str, dict[str, float |
     return summary
 
 
+def evaluate_split(
+    config_path: str | Path,
+    min_confidence: float | None = None,
+) -> dict[str, dict[str, float | int]]:
+    config = load_config(config_path)
+    threshold = config.conf if min_confidence is None else min_confidence
+    return _evaluate_split_from_config(config, min_confidence=threshold)
+
+
+def evaluate_predictions(config_path: str | Path) -> dict[str, dict[str, float | int]]:
+    return evaluate_split(config_path)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate YOLO predictions with competition-style metrics.")
     parser.add_argument("--config", default="configs/demo.yaml", help="Path to demo YAML config.")
+    parser.add_argument("--min-confidence", type=float, default=None, help="Override configured confidence threshold.")
     args = parser.parse_args()
 
-    summary = evaluate_predictions(args.config)
+    summary = evaluate_split(args.config, min_confidence=args.min_confidence)
     for group, values in summary.items():
         print(
             f"{group}: TP={values['tp']} FP={values['fp']} FN={values['fn']} "
