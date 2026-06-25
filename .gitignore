@@ -13,3 +13,5 @@ weights/
 *.onnx
 
 数据集/
+数据集.zip
+比赛评分方案-*.pdf
