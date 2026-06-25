@@ -48,3 +48,15 @@ def test_infer_script_entrypoint_can_show_help():
 
     assert result.returncode == 0
     assert "Run YOLO inference for the demo validation split" in result.stdout
+
+
+def test_visualize_script_entrypoint_can_show_help():
+    result = subprocess.run(
+        [sys.executable, "src/visualize.py", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert "Visualize validation detections" in result.stdout
