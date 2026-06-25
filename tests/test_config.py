@@ -1,0 +1,42 @@
+from pathlib import Path
+
+from src.config import load_config
+
+
+def test_load_config_resolves_relative_paths(tmp_path: Path):
+    config_dir = tmp_path / "configs"
+    config_dir.mkdir()
+    config_path = config_dir / "demo.yaml"
+    config_path.write_text(
+        "\n".join(
+            [
+                "zip_path: 数据集.zip",
+                "data_dir: data",
+                "outputs_dir: outputs",
+                "seed: 7",
+                "train_limit: 8",
+                "val_limit: 4",
+                "val_ratio: 0.2",
+                "model: yolov8n.pt",
+                "imgsz: 640",
+                "epochs: 1",
+                "batch: 2",
+                "device: cpu",
+                "conf: 0.25",
+                "visualize_limit: 3",
+                "class_groups:",
+                "  ship: [0, 1]",
+                "  aircraft: [2]",
+                "  vehicle: [3]",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    config = load_config(config_path)
+
+    assert config.zip_path == tmp_path / "数据集.zip"
+    assert config.data_dir == tmp_path / "data"
+    assert config.outputs_dir == tmp_path / "outputs"
+    assert config.seed == 7
+    assert config.class_groups["ship"] == [0, 1]
