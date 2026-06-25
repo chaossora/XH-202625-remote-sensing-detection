@@ -2,7 +2,13 @@ from pathlib import Path
 
 from PIL import Image
 
-from src.evaluate import Counts, evaluate_image, evaluate_predictions, summarize_counts
+from src.evaluate import (
+    Counts,
+    evaluate_image,
+    evaluate_image_with_group_thresholds,
+    evaluate_predictions,
+    summarize_counts,
+)
 from src.yolo_io import Detection
 
 
@@ -70,6 +76,33 @@ def test_evaluate_image_filters_predictions_below_min_confidence():
     assert counts["overall"].tp == 0
     assert counts["overall"].fp == 0
     assert counts["overall"].fn == 1
+
+
+def test_evaluate_image_filters_predictions_by_group_threshold():
+    gt = [
+        Detection(0, 0.25, 0.5, 0.2, 0.2),
+        Detection(24, 0.75, 0.5, 0.2, 0.2),
+    ]
+    preds = [
+        Detection(0, 0.25, 0.5, 0.2, 0.2, 0.40),
+        Detection(24, 0.75, 0.5, 0.2, 0.2, 0.20),
+        Detection(4, 0.50, 0.5, 0.2, 0.2, 0.70),
+    ]
+
+    counts = evaluate_image_with_group_thresholds(
+        gt,
+        preds,
+        width=100,
+        height=100,
+        group_thresholds={"ship": 0.50, "aircraft": 0.60, "vehicle": 0.10},
+    )
+
+    assert counts["overall"].tp == 1
+    assert counts["overall"].fp == 1
+    assert counts["overall"].fn == 1
+    assert counts["ship"].fn == 1
+    assert counts["aircraft"].fp == 1
+    assert counts["vehicle"].tp == 1
 
 
 def test_evaluate_predictions_uses_configured_confidence(tmp_path: Path):

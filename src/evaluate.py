@@ -91,6 +91,33 @@ def evaluate_image(
     return counts
 
 
+def filter_predictions_by_group_thresholds(
+    predictions: list[Detection],
+    group_thresholds: dict[str, float],
+) -> list[Detection]:
+    return [
+        prediction
+        for prediction in predictions
+        if prediction.confidence >= group_thresholds.get(class_group(prediction.cls), 0.0)
+    ]
+
+
+def evaluate_image_with_group_thresholds(
+    ground_truth: list[Detection],
+    predictions: list[Detection],
+    width: int,
+    height: int,
+    group_thresholds: dict[str, float],
+) -> dict[str, Counts]:
+    return evaluate_image(
+        ground_truth,
+        filter_predictions_by_group_thresholds(predictions, group_thresholds),
+        width=width,
+        height=height,
+        min_confidence=0.0,
+    )
+
+
 def merge_counts(image_counts: list[dict[str, Counts]]) -> dict[str, Counts]:
     merged = _empty_counts()
     for counts in image_counts:
