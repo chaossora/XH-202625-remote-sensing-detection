@@ -109,6 +109,59 @@ def create_split(
     return Split(train=train, val=val)
 
 
+def create_stratified_split(
+    pairs: list[ImageLabelPair],
+    seed: int,
+    train_limit: int,
+    val_limit: int,
+    required_groups: list[str],
+    min_instances_per_group: int,
+) -> Split:
+    if not pairs:
+        raise ValueError("Cannot split an empty dataset")
+    shuffled = list(pairs)
+    random.Random(seed).shuffle(shuffled)
+    selected: list[ImageLabelPair] = []
+    selected_keys: set[Path] = set()
+
+    def add_pair(pair: ImageLabelPair) -> None:
+        if pair.image in selected_keys:
+            return
+        if len(selected) >= val_limit:
+            return
+        selected.append(pair)
+        selected_keys.add(pair.image)
+
+    for group in required_groups:
+        while competition_group_counts(selected).get(group, 0) < min_instances_per_group:
+            candidate = next(
+                (
+                    pair
+                    for pair in shuffled
+                    if pair.image not in selected_keys and group in groups_for_pair(pair)
+                ),
+                None,
+            )
+            if candidate is None:
+                break
+            add_pair(candidate)
+            if len(selected) >= val_limit:
+                break
+
+    for pair in shuffled:
+        if len(selected) >= val_limit:
+            break
+        add_pair(pair)
+
+    if not selected:
+        raise ValueError("Validation split would be empty")
+    remaining = [pair for pair in shuffled if pair.image not in selected_keys]
+    train = sorted(remaining[: min(train_limit, len(remaining))])
+    if not train:
+        raise ValueError("Training split would be empty")
+    return Split(train=train, val=sorted(selected))
+
+
 def class_counts(pairs: list[ImageLabelPair]) -> dict[int, int]:
     counts: Counter[int] = Counter()
     for pair in pairs:
@@ -174,21 +227,38 @@ def write_split_outputs(split: Split, outputs_dir: Path, data_dir: Path) -> dict
         "val_images": len(split.val),
         "train_class_counts": class_counts(split.train),
         "val_class_counts": class_counts(split.val),
+        "train_group_counts": competition_group_counts(split.train),
+        "val_group_counts": competition_group_counts(split.val),
     }
     summary_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     return {"train": train_txt, "val": val_txt, "dataset": dataset_yaml, "summary": summary_path}
 
 
+def create_configured_split(config: DemoConfig, pairs: list[ImageLabelPair]) -> Split:
+    if config.split_strategy == "stratified_groups":
+        return create_stratified_split(
+            pairs,
+            seed=config.seed,
+            train_limit=config.train_limit,
+            val_limit=config.val_limit,
+            required_groups=config.required_val_groups,
+            min_instances_per_group=config.min_val_instances_per_group,
+        )
+    if config.split_strategy == "random":
+        return create_split(
+            pairs,
+            seed=config.seed,
+            train_limit=config.train_limit,
+            val_limit=config.val_limit,
+            val_ratio=config.val_ratio,
+        )
+    raise ValueError(f"Unknown split_strategy: {config.split_strategy}")
+
+
 def prepare(config: DemoConfig) -> dict[str, Path]:
     extract_zip_if_needed(config.zip_path, config.data_dir)
     pairs = discover_pairs(config.data_dir)
-    split = create_split(
-        pairs,
-        seed=config.seed,
-        train_limit=config.train_limit,
-        val_limit=config.val_limit,
-        val_ratio=config.val_ratio,
-    )
+    split = create_configured_split(config, pairs)
     return write_split_outputs(split, config.outputs_dir, config.data_dir)
 
 
@@ -201,13 +271,7 @@ def main() -> None:
     extract_zip_if_needed(config.zip_path, config.data_dir)
     pairs = discover_pairs(config.data_dir)
     counts = class_counts(pairs)
-    split = create_split(
-        pairs,
-        seed=config.seed,
-        train_limit=config.train_limit,
-        val_limit=config.val_limit,
-        val_ratio=config.val_ratio,
-    )
+    split = create_configured_split(config, pairs)
     outputs = write_split_outputs(split, config.outputs_dir, config.data_dir)
 
     print(f"images={len(pairs)} labels={len(pairs)} boxes={sum(counts.values())}")

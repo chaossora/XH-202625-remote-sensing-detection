@@ -7,6 +7,7 @@ from src.prepare_data import (
     class_counts,
     competition_group_counts,
     create_split,
+    create_stratified_split,
     discover_pairs,
     groups_for_pair,
 )
@@ -78,3 +79,37 @@ def test_competition_group_counts_counts_instances(tmp_path: Path):
     pairs = [ImageLabelPair(Path("sample.jpg"), label)]
 
     assert competition_group_counts(pairs) == {"ship": 2, "aircraft": 0, "vehicle": 1}
+
+
+def _pair_with_label(tmp_path: Path, stem: str, cls: int) -> ImageLabelPair:
+    label = tmp_path / f"{stem}.txt"
+    label.write_text(f"{cls} 0.5 0.5 0.1 0.1\n", encoding="utf-8")
+    return ImageLabelPair(Path(f"{stem}.jpg"), label)
+
+
+def test_create_stratified_split_includes_required_groups(tmp_path: Path):
+    pairs = [
+        _pair_with_label(tmp_path, "ship_1", 0),
+        _pair_with_label(tmp_path, "ship_2", 2),
+        _pair_with_label(tmp_path, "aircraft_1", 4),
+        _pair_with_label(tmp_path, "aircraft_2", 5),
+        _pair_with_label(tmp_path, "vehicle_1", 24),
+        _pair_with_label(tmp_path, "vehicle_2", 24),
+        _pair_with_label(tmp_path, "aircraft_3", 6),
+        _pair_with_label(tmp_path, "ship_3", 3),
+    ]
+
+    split = create_stratified_split(
+        pairs,
+        seed=11,
+        train_limit=4,
+        val_limit=3,
+        required_groups=["ship", "aircraft", "vehicle"],
+        min_instances_per_group=1,
+    )
+
+    assert competition_group_counts(split.val)["ship"] >= 1
+    assert competition_group_counts(split.val)["aircraft"] >= 1
+    assert competition_group_counts(split.val)["vehicle"] >= 1
+    assert len(split.val) == 3
+    assert len(split.train) == 4
