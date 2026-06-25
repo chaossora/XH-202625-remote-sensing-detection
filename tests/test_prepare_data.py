@@ -2,7 +2,14 @@ from pathlib import Path
 
 import pytest
 
-from src.prepare_data import ImageLabelPair, class_counts, create_split, discover_pairs
+from src.prepare_data import (
+    ImageLabelPair,
+    class_counts,
+    competition_group_counts,
+    create_split,
+    discover_pairs,
+    groups_for_pair,
+)
 
 
 def test_discover_pairs_matches_images_and_labels(tmp_path: Path):
@@ -49,3 +56,25 @@ def test_class_counts_reads_all_labels(tmp_path: Path):
     pairs = [ImageLabelPair(Path("a.jpg"), label_a), ImageLabelPair(Path("b.jpg"), label_b)]
 
     assert class_counts(pairs) == {0: 1, 24: 2}
+
+
+def test_groups_for_pair_detects_competition_groups(tmp_path: Path):
+    label = tmp_path / "mixed.txt"
+    label.write_text(
+        "0 0.5 0.5 0.1 0.1\n4 0.5 0.5 0.1 0.1\n24 0.5 0.5 0.1 0.1\n",
+        encoding="utf-8",
+    )
+    pair = ImageLabelPair(Path("mixed.jpg"), label)
+
+    assert groups_for_pair(pair) == {"ship", "aircraft", "vehicle"}
+
+
+def test_competition_group_counts_counts_instances(tmp_path: Path):
+    label = tmp_path / "sample.txt"
+    label.write_text(
+        "0 0.5 0.5 0.1 0.1\n3 0.5 0.5 0.1 0.1\n24 0.5 0.5 0.1 0.1\n",
+        encoding="utf-8",
+    )
+    pairs = [ImageLabelPair(Path("sample.jpg"), label)]
+
+    assert competition_group_counts(pairs) == {"ship": 2, "aircraft": 0, "vehicle": 1}

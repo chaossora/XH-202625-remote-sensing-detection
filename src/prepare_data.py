@@ -15,8 +15,10 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.config import DemoConfig, ensure_dir, load_config
+from src.yolo_io import class_group
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
+COMPETITION_GROUPS = ("ship", "aircraft", "vehicle")
 
 
 @dataclass(frozen=True, order=True)
@@ -115,6 +117,29 @@ def class_counts(pairs: list[ImageLabelPair]) -> dict[int, int]:
                 continue
             counts[int(line.split()[0])] += 1
     return dict(sorted(counts.items()))
+
+
+def groups_for_pair(pair: ImageLabelPair) -> set[str]:
+    groups: set[str] = set()
+    for line in pair.label.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        group = class_group(int(line.split()[0]))
+        if group != "unknown":
+            groups.add(group)
+    return groups
+
+
+def competition_group_counts(pairs: list[ImageLabelPair]) -> dict[str, int]:
+    counts: Counter[str] = Counter({group: 0 for group in COMPETITION_GROUPS})
+    for pair in pairs:
+        for line in pair.label.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            group = class_group(int(line.split()[0]))
+            if group != "unknown":
+                counts[group] += 1
+    return {group: counts[group] for group in COMPETITION_GROUPS}
 
 
 def _write_image_list(path: Path, pairs: list[ImageLabelPair]) -> None:
