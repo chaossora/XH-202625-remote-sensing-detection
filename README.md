@@ -28,6 +28,18 @@ pytest -q
 - `outputs/metrics/metrics.json` 和 `outputs/metrics/metrics.csv`: TP、FP、FN、Recall、FDR 指标。
 - `outputs/visualizations/*.jpg`: 叠加真值框和预测框的样例图。
 
+## 本机 Smoke 结果
+
+已在 CPU 上跑通过一轮小规模 demo：
+
+- 单元测试：`24 passed`。
+- 数据准备：4481 张图、4481 个标签文件、20933 个标注框。
+- Demo split：训练 320 张，验证 80 张。
+- 训练：`yolov8n.pt`，1 epoch，权重输出到 `runs/detect/demo/weights/best.pt`。
+- 推理：80 个预测文件，其中 17 个非空，共 46 个预测框。
+- 评测：Overall TP=44、FP=2、FN=321、Recall=0.1205、FDR=0.0435。
+- 可视化：`outputs/visualizations/` 下输出 12 张样例图。
+
 ## 说明
 
-当前版本是 smoke demo，不承诺达到比赛门槛。评分文档中的车辆 IoU 阈值按 0.35，其它目标按 0.50；类别分组依据 `dataset.yaml` 的类别名推断。
+当前版本是 smoke demo，不承诺达到比赛门槛。`configs/demo.yaml` 中的 `conf: 0.001` 是为了让 1 epoch 调试模型输出可观察的预测框；正式训练或提交时应重新调参。评分文档中的车辆 IoU 阈值按 0.35，其它目标按 0.50；类别分组依据 `dataset.yaml` 的类别名推断。
