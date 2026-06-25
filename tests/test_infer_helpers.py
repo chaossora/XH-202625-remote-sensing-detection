@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from src.infer import detections_from_result, prediction_path_for_image, resolve_weights
+from src.infer import clear_prediction_dir, detections_from_result, prediction_path_for_image, resolve_weights
 
 
 class _FakeTensor:
@@ -59,3 +59,15 @@ def test_detections_from_result_exports_normalized_predictions():
     assert detections[0].confidence == 0.91
     assert detections[1].cls == 5
     assert detections[1].x == 0.25
+
+
+def test_clear_prediction_dir_removes_stale_text_files_only(tmp_path: Path):
+    stale = tmp_path / "stale.txt"
+    keep = tmp_path / "notes.md"
+    stale.write_text("old prediction\n", encoding="utf-8")
+    keep.write_text("keep me\n", encoding="utf-8")
+
+    clear_prediction_dir(tmp_path)
+
+    assert not stale.exists()
+    assert keep.exists()

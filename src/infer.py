@@ -27,6 +27,12 @@ def prediction_path_for_image(predictions_dir: Path, image_path: Path) -> Path:
     return predictions_dir / f"{image_path.stem}.txt"
 
 
+def clear_prediction_dir(predictions_dir: Path) -> None:
+    predictions_dir.mkdir(parents=True, exist_ok=True)
+    for path in predictions_dir.glob("*.txt"):
+        path.unlink()
+
+
 def load_image_list(path: Path) -> list[Path]:
     if not path.exists():
         raise FileNotFoundError(f"Image list not found: {path}")
@@ -61,6 +67,7 @@ def run_inference(config_path: str | Path) -> int:
     val_list = config.outputs_dir / "splits" / "val.txt"
     images = load_image_list(val_list)
     predictions_dir = ensure_dir(config.outputs_dir / "predictions")
+    clear_prediction_dir(predictions_dir)
     weights = resolve_weights(Path("runs") / "detect", config.model)
 
     from ultralytics import YOLO
