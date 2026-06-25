@@ -45,7 +45,7 @@ pytest -q
 
 已在 CPU 上跑通过一轮小规模 demo：
 
-- 单元测试：`34 passed`。
+- 单元测试：`36 passed`。
 - 数据准备：4481 张图、4481 个标签文件、20933 个标注框。
 - Demo split：训练 320 张，验证 80 张；train/val 都会尽量包含 ship、aircraft、vehicle 三个比赛分组。
 - 训练：`yolov8n.pt`，1 epoch，权重输出到 `runs/detect/demo/weights/best.pt`。
