@@ -38,6 +38,15 @@ def test_resolve_weights_prefers_trained_best(tmp_path: Path):
     assert resolve_weights(run_dir, "fallback.pt") == best
 
 
+def test_resolve_weights_finds_nested_ultralytics_best(tmp_path: Path):
+    run_root = tmp_path / "runs" / "detect"
+    nested = run_root / "runs" / "detect" / "demo" / "weights" / "best.pt"
+    nested.parent.mkdir(parents=True)
+    nested.write_bytes(b"weights")
+
+    assert resolve_weights(run_root, "fallback.pt") == nested
+
+
 def test_resolve_weights_falls_back_to_model_name(tmp_path: Path):
     assert resolve_weights(tmp_path / "missing", "yolov8n.pt") == "yolov8n.pt"
 

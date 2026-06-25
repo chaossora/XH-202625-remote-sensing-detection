@@ -12,8 +12,15 @@ from src.yolo_io import Detection, write_yolo_predictions
 
 
 def resolve_weights(run_dir: Path, fallback_model: str) -> Path | str:
-    best = run_dir / "weights" / "best.pt"
-    return best if best.exists() else fallback_model
+    candidates = [
+        run_dir / "weights" / "best.pt",
+        run_dir / "demo" / "weights" / "best.pt",
+    ]
+    candidates.extend(run_dir.rglob("weights/best.pt") if run_dir.exists() else [])
+    existing = [path for path in candidates if path.exists()]
+    if not existing:
+        return fallback_model
+    return max(existing, key=lambda path: path.stat().st_mtime)
 
 
 def prediction_path_for_image(predictions_dir: Path, image_path: Path) -> Path:
@@ -54,7 +61,7 @@ def run_inference(config_path: str | Path) -> int:
     val_list = config.outputs_dir / "splits" / "val.txt"
     images = load_image_list(val_list)
     predictions_dir = ensure_dir(config.outputs_dir / "predictions")
-    weights = resolve_weights(Path("runs") / "detect" / "demo", config.model)
+    weights = resolve_weights(Path("runs") / "detect", config.model)
 
     from ultralytics import YOLO
 

@@ -8,6 +8,7 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.config import load_config
+from src.infer import resolve_weights
 
 
 def train_model(config_path: str | Path) -> Path:
@@ -19,17 +20,19 @@ def train_model(config_path: str | Path) -> Path:
     from ultralytics import YOLO
 
     model = YOLO(config.model)
+    project_dir = (Path.cwd() / "runs" / "detect").resolve()
     model.train(
         data=str(dataset_yaml),
         imgsz=config.imgsz,
         epochs=config.epochs,
         batch=config.batch,
         device=config.device,
-        project="runs/detect",
+        project=str(project_dir),
         name="demo",
         exist_ok=True,
     )
-    return Path("runs") / "detect" / "demo" / "weights" / "best.pt"
+    weights = resolve_weights(project_dir, config.model)
+    return Path(weights) if isinstance(weights, str) else weights
 
 
 def main() -> None:

@@ -10,7 +10,7 @@ imgsz: 640
 epochs: 1
 batch: 8
 device: cpu
-conf: 0.25
+conf: 0.001
 visualize_limit: 12
 class_groups:
   ship: [0, 1, 2, 3]
