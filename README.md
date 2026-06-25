@@ -21,6 +21,13 @@ python src/prepare_data.py --config configs/demo.yaml
 pytest -q
 ```
 
+## 配置选择
+
+- `configs/demo.yaml`: 快速 smoke demo，训练 1 个 epoch，用于确认数据准备、训练、推理、评测、阈值搜索和可视化都能跑通。
+- `configs/baseline.yaml`: 更大的 baseline 配置，默认训练 20 个 epoch、训练集 1200 张、验证集 240 张，适合在确认流程无误后运行。
+
+两个配置都会使用 `split_strategy: stratified_groups`，并尽量保证 train/val 中都包含 `ship`、`aircraft`、`vehicle` 三个比赛分组。
+
 ## 输出
 
 - `outputs/splits/train.txt` 和 `outputs/splits/val.txt`: 固定随机种子生成的数据列表。
@@ -40,7 +47,7 @@ pytest -q
 
 - 单元测试：`34 passed`。
 - 数据准备：4481 张图、4481 个标签文件、20933 个标注框。
-- Demo split：训练 320 张，验证 80 张；验证集分层统计为 ship=59、aircraft=305、vehicle=6。
+- Demo split：训练 320 张，验证 80 张；train/val 都会尽量包含 ship、aircraft、vehicle 三个比赛分组。
 - 训练：`yolov8n.pt`，1 epoch，权重输出到 `runs/detect/demo/weights/best.pt`。
 - 推理：80 个预测文件，其中 17 个非空，共 46 个预测框。
 - 评测：Overall TP=44、FP=2、FN=326、Recall=0.1189、FDR=0.0435。
