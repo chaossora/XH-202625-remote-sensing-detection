@@ -111,6 +111,7 @@ def test_evaluate_predictions_uses_configured_confidence(tmp_path: Path):
                 "split_strategy: stratified_groups",
                 "required_val_groups: [ship, aircraft, vehicle]",
                 "min_val_instances_per_group: 3",
+                "min_train_instances_per_group: 3",
                 "thresholds: [0.001, 0.01, 0.1]",
                 "class_groups:",
                 "  ship: [0, 1]",
