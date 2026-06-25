@@ -60,3 +60,15 @@ def test_visualize_script_entrypoint_can_show_help():
 
     assert result.returncode == 0
     assert "Visualize validation detections" in result.stdout
+
+
+def test_search_thresholds_script_entrypoint_can_show_help():
+    result = subprocess.run(
+        [sys.executable, "src/search_thresholds.py", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert "Search confidence thresholds" in result.stdout
