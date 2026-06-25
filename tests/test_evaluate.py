@@ -48,3 +48,14 @@ def test_summarize_counts_handles_zero_division():
 
     assert summary["overall"]["recall"] == 0.0
     assert summary["overall"]["fdr"] == 0.0
+
+
+def test_evaluate_image_filters_predictions_below_min_confidence():
+    gt = [Detection(24, 0.5, 0.5, 0.2, 0.2)]
+    preds = [Detection(24, 0.5, 0.5, 0.2, 0.2, 0.2)]
+
+    counts = evaluate_image(gt, preds, width=100, height=100, min_confidence=0.5)
+
+    assert counts["overall"].tp == 0
+    assert counts["overall"].fp == 0
+    assert counts["overall"].fn == 1

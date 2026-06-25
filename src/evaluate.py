@@ -43,6 +43,7 @@ def evaluate_image(
     predictions: list[Detection],
     width: int,
     height: int,
+    min_confidence: float = 0.0,
 ) -> dict[str, Counts]:
     counts = _empty_counts()
     matched_gt: set[int] = set()
@@ -51,7 +52,8 @@ def evaluate_image(
         for gt in ground_truth
     ]
 
-    for pred in sorted(predictions, key=lambda detection: detection.confidence, reverse=True):
+    filtered_predictions = [pred for pred in predictions if pred.confidence >= min_confidence]
+    for pred in sorted(filtered_predictions, key=lambda detection: detection.confidence, reverse=True):
         pred_group = class_group(pred.cls)
         pred_box = xywhn_to_xyxy(pred.x, pred.y, pred.w, pred.h, width=width, height=height)
         best_index: int | None = None
