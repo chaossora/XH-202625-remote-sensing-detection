@@ -84,3 +84,15 @@ def test_search_thresholds_script_entrypoint_can_show_help():
 
     assert result.returncode == 0
     assert "Search confidence thresholds" in result.stdout
+
+
+def test_compare_experiments_script_entrypoint_can_show_help():
+    result = subprocess.run(
+        [sys.executable, "src/compare_experiments.py", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert "Compare baseline and vehicle boost experiment metrics" in result.stdout
