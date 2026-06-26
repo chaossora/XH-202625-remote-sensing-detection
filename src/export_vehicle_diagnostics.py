@@ -56,6 +56,12 @@ def resolve_group_thresholds(
 ) -> dict[str, float]:
     if group_thresholds is not None:
         return dict(group_thresholds)
+    if ship_threshold is not None and aircraft_threshold is not None and vehicle_threshold is not None:
+        return {
+            "ship": ship_threshold,
+            "aircraft": aircraft_threshold,
+            "vehicle": vehicle_threshold,
+        }
     thresholds = load_top_group_thresholds(config_outputs_dir / "metrics" / "group_threshold_search.json")
     if ship_threshold is not None:
         thresholds["ship"] = ship_threshold

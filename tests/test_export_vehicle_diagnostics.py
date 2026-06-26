@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from src.export_vehicle_diagnostics import export_vehicle_diagnostics
+from src.export_vehicle_diagnostics import MANIFEST_FIELDNAMES, export_vehicle_diagnostics
 
 
 def _write_config(config_path: Path) -> None:
@@ -40,7 +40,7 @@ def _write_config(config_path: Path) -> None:
     )
 
 
-def test_export_vehicle_diagnostics_writes_manifest_and_images(tmp_path: Path):
+def _write_vehicle_fixture(tmp_path: Path) -> tuple[Path, Path]:
     data_dir = tmp_path / "data"
     outputs_dir = tmp_path / "outputs"
     image_dir = data_dir / "images" / "train"
@@ -79,6 +79,11 @@ def test_export_vehicle_diagnostics_writes_manifest_and_images(tmp_path: Path):
     (split_dir / "val.txt").write_text(f"{image_path.resolve().as_posix()}\n", encoding="utf-8")
     config_path = config_dir / "demo.yaml"
     _write_config(config_path)
+    return config_path, outputs_dir
+
+
+def test_export_vehicle_diagnostics_writes_manifest_and_images(tmp_path: Path):
+    config_path, outputs_dir = _write_vehicle_fixture(tmp_path)
 
     counts = export_vehicle_diagnostics(
         config_path,
@@ -89,7 +94,9 @@ def test_export_vehicle_diagnostics_writes_manifest_and_images(tmp_path: Path):
     manifest_json = outputs_dir / "diagnostics" / "vehicle" / "manifest.json"
     manifest_csv = outputs_dir / "diagnostics" / "vehicle" / "manifest.csv"
     rows = json.loads(manifest_json.read_text(encoding="utf-8"))
-    csv_rows = list(csv.DictReader(manifest_csv.open(encoding="utf-8")))
+    with manifest_csv.open(encoding="utf-8") as file:
+        csv_reader = csv.DictReader(file)
+        csv_rows = list(csv_reader)
 
     assert counts == {"true_positive": 1, "false_positive": 1, "false_negative": 1}
     assert [row["case_type"] for row in rows] == [
@@ -97,8 +104,50 @@ def test_export_vehicle_diagnostics_writes_manifest_and_images(tmp_path: Path):
         "false_positive",
         "false_negative",
     ]
+    assert all(list(row) == MANIFEST_FIELDNAMES for row in rows)
+    assert csv_reader.fieldnames == MANIFEST_FIELDNAMES
     assert len(csv_rows) == 3
+    tp_row, fp_row, fn_row = rows
+    assert tp_row["gt_class"] == 24
+    assert tp_row["pred_class"] == 24
+    assert tp_row["confidence"] == 0.90
+    assert tp_row["iou"] is not None
+    assert tp_row["x_center"] == 0.25
+    assert tp_row["y_center"] == 0.5
+    assert tp_row["width"] == 0.2
+    assert tp_row["height"] == 0.2
+    assert fp_row["gt_class"] is None
+    assert fp_row["pred_class"] == 24
+    assert fp_row["confidence"] == 0.80
+    assert fp_row["iou"] is None
+    assert fp_row["x_center"] == 0.50
+    assert fp_row["y_center"] == 0.5
+    assert fp_row["width"] == 0.1
+    assert fp_row["height"] == 0.1
+    assert fn_row["gt_class"] == 24
+    assert fn_row["pred_class"] is None
+    assert fn_row["confidence"] is None
+    assert fn_row["iou"] is None
+    assert fn_row["x_center"] == 0.75
+    assert fn_row["y_center"] == 0.5
+    assert fn_row["width"] == 0.2
+    assert fn_row["height"] == 0.2
     for row in rows:
         output_image = Path(row["output_image"])
         assert output_image.exists()
         assert output_image.suffix == ".jpg"
+
+
+def test_export_vehicle_diagnostics_uses_explicit_thresholds_without_metrics(tmp_path: Path):
+    config_path, outputs_dir = _write_vehicle_fixture(tmp_path)
+    assert not (outputs_dir / "metrics" / "group_threshold_search.json").exists()
+
+    counts = export_vehicle_diagnostics(
+        config_path,
+        output_dir=outputs_dir / "diagnostics" / "vehicle",
+        ship_threshold=0.5,
+        aircraft_threshold=0.5,
+        vehicle_threshold=0.1,
+    )
+
+    assert counts == {"true_positive": 1, "false_positive": 1, "false_negative": 1}
