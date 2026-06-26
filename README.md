@@ -12,6 +12,7 @@ python src/infer.py --config configs/demo.yaml
 python src/evaluate.py --config configs/demo.yaml
 python src/search_thresholds.py --config configs/demo.yaml
 python src/search_group_thresholds.py --config configs/demo.yaml
+python src/export_vehicle_diagnostics.py --config configs/demo.yaml
 python src/visualize.py --config configs/demo.yaml
 ```
 
@@ -37,6 +38,7 @@ pytest -q
 - `outputs/metrics/metrics.json` 和 `outputs/metrics/metrics.csv`: TP、FP、FN、Recall、FDR 指标。
 - `outputs/metrics/threshold_search.json` 和 `outputs/metrics/threshold_search.csv`: 多个置信度阈值下的评测结果。
 - `outputs/metrics/group_threshold_search.json` 和 `outputs/metrics/group_threshold_search.csv`: 分组置信度阈值组合搜索结果。
+- `outputs/diagnostics/vehicle/`: 车辆 TP、FP、FN 诊断图片和 `manifest.csv/json`。
 - `outputs/visualizations/*.jpg`: 叠加真值框和预测框的样例图。
 
 ## 阈值搜索
@@ -46,6 +48,10 @@ pytest -q
 ## 分组阈值搜索
 
 `src/search_group_thresholds.py` 会复用当前 `outputs/predictions/`，分别枚举 `ship`、`aircraft`、`vehicle` 的置信度阈值组合，并输出 `outputs/metrics/group_threshold_search.csv/json`。这个步骤不重新训练、不重新推理，适合在 baseline 训练后快速寻找更好的 Recall/FDR 折中。
+
+## 车辆诊断导出
+
+`src/export_vehicle_diagnostics.py` 会复用当前验证集、预测文件和 `group_threshold_search.json` 的 top row 阈值，导出车辆 true positive、false positive、false negative 的带框样例图，并写出 `outputs/diagnostics/vehicle/manifest.csv/json`。这个步骤不重新训练、不重新推理，适合分析 vehicle 召回低和误检高的原因。
 
 ## 本机 Smoke 结果
 
