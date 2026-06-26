@@ -7,7 +7,7 @@ from pathlib import Path
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.config import ensure_dir, load_config
+from src.config import DemoConfig, ensure_dir, load_config
 from src.yolo_io import Detection, write_yolo_predictions
 
 
@@ -39,6 +39,10 @@ def load_image_list(path: Path) -> list[Path]:
     return [Path(line.strip()) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def weights_for_config(config: DemoConfig) -> Path | str:
+    return resolve_weights((Path("runs") / "detect" / config.run_name).resolve(), config.model)
+
+
 def detections_from_result(result: object) -> list[Detection]:
     boxes = getattr(result, "boxes", None)
     if boxes is None:
@@ -68,7 +72,7 @@ def run_inference(config_path: str | Path) -> int:
     images = load_image_list(val_list)
     predictions_dir = ensure_dir(config.outputs_dir / "predictions")
     clear_prediction_dir(predictions_dir)
-    weights = resolve_weights(Path("runs") / "detect", config.model)
+    weights = weights_for_config(config)
 
     from ultralytics import YOLO
 

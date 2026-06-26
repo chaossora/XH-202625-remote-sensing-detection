@@ -1,6 +1,13 @@
 from pathlib import Path
 
-from src.infer import clear_prediction_dir, detections_from_result, prediction_path_for_image, resolve_weights
+from src.config import DemoConfig
+from src.infer import (
+    clear_prediction_dir,
+    detections_from_result,
+    prediction_path_for_image,
+    resolve_weights,
+    weights_for_config,
+)
 
 
 class _FakeTensor:
@@ -22,6 +29,32 @@ class _FakeBoxes:
 
 class _FakeResult:
     boxes = _FakeBoxes()
+
+
+def _config_for_weights(tmp_path: Path, run_name: str = "vehicle_boost") -> DemoConfig:
+    return DemoConfig(
+        zip_path=tmp_path / "数据集.zip",
+        data_dir=tmp_path / "data",
+        outputs_dir=tmp_path / "outputs",
+        seed=7,
+        train_limit=8,
+        val_limit=4,
+        val_ratio=0.2,
+        model="fallback.pt",
+        run_name=run_name,
+        imgsz=640,
+        epochs=1,
+        batch=2,
+        device="cpu",
+        conf=0.25,
+        visualize_limit=3,
+        split_strategy="stratified_groups",
+        required_val_groups=["ship", "aircraft", "vehicle"],
+        min_val_instances_per_group=1,
+        min_train_instances_per_group=1,
+        thresholds=[0.1],
+        class_groups={"ship": [0], "aircraft": [4], "vehicle": [24]},
+    )
 
 
 def test_prediction_path_for_image_uses_stem(tmp_path: Path):
@@ -49,6 +82,15 @@ def test_resolve_weights_finds_nested_ultralytics_best(tmp_path: Path):
 
 def test_resolve_weights_falls_back_to_model_name(tmp_path: Path):
     assert resolve_weights(tmp_path / "missing", "yolov8n.pt") == "yolov8n.pt"
+
+
+def test_weights_for_config_uses_named_run_directory(tmp_path: Path, monkeypatch):
+    boost_best = tmp_path / "runs" / "detect" / "vehicle_boost" / "weights" / "best.pt"
+    boost_best.parent.mkdir(parents=True)
+    boost_best.write_bytes(b"boost")
+    monkeypatch.chdir(tmp_path)
+
+    assert weights_for_config(_config_for_weights(tmp_path)) == boost_best
 
 
 def test_detections_from_result_exports_normalized_predictions():

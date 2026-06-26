@@ -11,11 +11,20 @@ from src.config import load_config
 from src.infer import resolve_weights
 
 
+def dataset_yaml_for_outputs(outputs_dir: Path) -> Path:
+    for filename in ("dataset.yaml", "dataset_demo.yaml"):
+        path = outputs_dir / filename
+        if path.exists():
+            return path
+    raise FileNotFoundError(
+        f"Prepared dataset YAML not found: {outputs_dir / 'dataset.yaml'} "
+        f"or {outputs_dir / 'dataset_demo.yaml'}"
+    )
+
+
 def train_model(config_path: str | Path) -> Path:
     config = load_config(config_path)
-    dataset_yaml = config.outputs_dir / "dataset_demo.yaml"
-    if not dataset_yaml.exists():
-        raise FileNotFoundError(f"Prepared dataset YAML not found: {dataset_yaml}")
+    dataset_yaml = dataset_yaml_for_outputs(config.outputs_dir)
 
     from ultralytics import YOLO
 
@@ -28,7 +37,7 @@ def train_model(config_path: str | Path) -> Path:
         batch=config.batch,
         device=config.device,
         project=str(project_dir),
-        name="demo",
+        name=config.run_name,
         exist_ok=True,
     )
     weights = resolve_weights(project_dir, config.model)

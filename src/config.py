@@ -16,6 +16,7 @@ class DemoConfig:
     val_limit: int
     val_ratio: float
     model: str
+    run_name: str
     imgsz: int
     epochs: int
     batch: int
@@ -73,6 +74,7 @@ def load_config(path: str | Path) -> DemoConfig:
         val_limit=int(data["val_limit"]),
         val_ratio=float(data["val_ratio"]),
         model=str(data["model"]),
+        run_name=str(data.get("run_name", "demo")),
         imgsz=int(data["imgsz"]),
         epochs=int(data["epochs"]),
         batch=int(data["batch"]),
