@@ -30,12 +30,104 @@ class Counts:
         self.fn += other.fn
 
 
+@dataclass(frozen=True)
+class MatchDetail:
+    prediction_index: int
+    ground_truth_index: int
+    group: str
+    iou: float
+
+
+@dataclass(frozen=True)
+class ImageMatchDetails:
+    matches: list[MatchDetail]
+    false_positive_indexes: list[int]
+    false_negative_indexes: list[int]
+
+
 def iou_threshold(cls: int) -> float:
     return 0.35 if class_group(cls) == "vehicle" else 0.50
 
 
 def _empty_counts() -> dict[str, Counts]:
     return {group: Counts() for group in METRIC_GROUPS}
+
+
+def match_detections(
+    ground_truth: list[Detection],
+    predictions: list[Detection],
+    width: int,
+    height: int,
+    min_confidence: float = 0.0,
+    group_thresholds: dict[str, float] | None = None,
+) -> ImageMatchDetails:
+    matched_gt: set[int] = set()
+    matches: list[MatchDetail] = []
+    false_positive_indexes: list[int] = []
+    gt_boxes = [
+        xywhn_to_xyxy(gt.x, gt.y, gt.w, gt.h, width=width, height=height)
+        for gt in ground_truth
+    ]
+
+    def passes_threshold(prediction: Detection) -> bool:
+        if group_thresholds is None:
+            return prediction.confidence >= min_confidence
+        return prediction.confidence >= group_thresholds.get(class_group(prediction.cls), 0.0)
+
+    filtered_predictions = [
+        (index, prediction)
+        for index, prediction in enumerate(predictions)
+        if passes_threshold(prediction)
+    ]
+    for prediction_index, prediction in sorted(
+        filtered_predictions,
+        key=lambda item: item[1].confidence,
+        reverse=True,
+    ):
+        pred_group = class_group(prediction.cls)
+        pred_box = xywhn_to_xyxy(
+            prediction.x,
+            prediction.y,
+            prediction.w,
+            prediction.h,
+            width=width,
+            height=height,
+        )
+        best_index: int | None = None
+        best_iou = 0.0
+        for ground_truth_index, gt in enumerate(ground_truth):
+            if ground_truth_index in matched_gt:
+                continue
+            gt_group = class_group(gt.cls)
+            if gt_group != pred_group:
+                continue
+            overlap = iou_xyxy(pred_box, gt_boxes[ground_truth_index])
+            if overlap >= iou_threshold(gt.cls) and overlap > best_iou:
+                best_index = ground_truth_index
+                best_iou = overlap
+
+        if best_index is None:
+            false_positive_indexes.append(prediction_index)
+            continue
+
+        matched_gt.add(best_index)
+        matches.append(
+            MatchDetail(
+                prediction_index=prediction_index,
+                ground_truth_index=best_index,
+                group=class_group(ground_truth[best_index].cls),
+                iou=best_iou,
+            )
+        )
+
+    false_negative_indexes = [
+        index for index in range(len(ground_truth)) if index not in matched_gt
+    ]
+    return ImageMatchDetails(
+        matches=matches,
+        false_positive_indexes=false_positive_indexes,
+        false_negative_indexes=false_negative_indexes,
+    )
 
 
 def evaluate_image(
@@ -46,45 +138,28 @@ def evaluate_image(
     min_confidence: float = 0.0,
 ) -> dict[str, Counts]:
     counts = _empty_counts()
-    matched_gt: set[int] = set()
-    gt_boxes = [
-        xywhn_to_xyxy(gt.x, gt.y, gt.w, gt.h, width=width, height=height)
-        for gt in ground_truth
-    ]
+    details = match_detections(
+        ground_truth,
+        predictions,
+        width=width,
+        height=height,
+        min_confidence=min_confidence,
+    )
 
-    filtered_predictions = [pred for pred in predictions if pred.confidence >= min_confidence]
-    for pred in sorted(filtered_predictions, key=lambda detection: detection.confidence, reverse=True):
-        pred_group = class_group(pred.cls)
-        pred_box = xywhn_to_xyxy(pred.x, pred.y, pred.w, pred.h, width=width, height=height)
-        best_index: int | None = None
-        best_iou = 0.0
-        for index, gt in enumerate(ground_truth):
-            if index in matched_gt:
-                continue
-            gt_group = class_group(gt.cls)
-            if gt_group != pred_group:
-                continue
-            overlap = iou_xyxy(pred_box, gt_boxes[index])
-            if overlap >= iou_threshold(gt.cls) and overlap > best_iou:
-                best_index = index
-                best_iou = overlap
-
-        if best_index is None:
-            counts["overall"].fp += 1
-            if pred_group in counts:
-                counts[pred_group].fp += 1
-            continue
-
-        matched_gt.add(best_index)
-        gt_group = class_group(ground_truth[best_index].cls)
+    for match in details.matches:
+        gt_group = class_group(ground_truth[match.ground_truth_index].cls)
         counts["overall"].tp += 1
         if gt_group in counts:
             counts[gt_group].tp += 1
 
-    for index, gt in enumerate(ground_truth):
-        if index in matched_gt:
-            continue
-        gt_group = class_group(gt.cls)
+    for prediction_index in details.false_positive_indexes:
+        pred_group = class_group(predictions[prediction_index].cls)
+        counts["overall"].fp += 1
+        if pred_group in counts:
+            counts[pred_group].fp += 1
+
+    for ground_truth_index in details.false_negative_indexes:
+        gt_group = class_group(ground_truth[ground_truth_index].cls)
         counts["overall"].fn += 1
         if gt_group in counts:
             counts[gt_group].fn += 1
@@ -109,13 +184,33 @@ def evaluate_image_with_group_thresholds(
     height: int,
     group_thresholds: dict[str, float],
 ) -> dict[str, Counts]:
-    return evaluate_image(
+    counts = _empty_counts()
+    details = match_detections(
         ground_truth,
-        filter_predictions_by_group_thresholds(predictions, group_thresholds),
+        predictions,
         width=width,
         height=height,
-        min_confidence=0.0,
+        group_thresholds=group_thresholds,
     )
+
+    for match in details.matches:
+        gt_group = class_group(ground_truth[match.ground_truth_index].cls)
+        counts["overall"].tp += 1
+        if gt_group in counts:
+            counts[gt_group].tp += 1
+
+    for prediction_index in details.false_positive_indexes:
+        pred_group = class_group(predictions[prediction_index].cls)
+        counts["overall"].fp += 1
+        if pred_group in counts:
+            counts[pred_group].fp += 1
+
+    for ground_truth_index in details.false_negative_indexes:
+        gt_group = class_group(ground_truth[ground_truth_index].cls)
+        counts["overall"].fn += 1
+        if gt_group in counts:
+            counts[gt_group].fn += 1
+    return counts
 
 
 def merge_counts(image_counts: list[dict[str, Counts]]) -> dict[str, Counts]:

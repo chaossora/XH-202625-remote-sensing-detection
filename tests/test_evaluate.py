@@ -7,6 +7,7 @@ from src.evaluate import (
     evaluate_image,
     evaluate_image_with_group_thresholds,
     evaluate_predictions,
+    match_detections,
     summarize_counts,
 )
 from src.yolo_io import Detection
@@ -103,6 +104,31 @@ def test_evaluate_image_filters_predictions_by_group_threshold():
     assert counts["ship"].fn == 1
     assert counts["aircraft"].fp == 1
     assert counts["vehicle"].tp == 1
+
+
+def test_match_detections_reports_vehicle_tp_fp_and_fn():
+    gt = [
+        Detection(24, 0.25, 0.5, 0.2, 0.2),
+        Detection(24, 0.75, 0.5, 0.2, 0.2),
+    ]
+    preds = [
+        Detection(24, 0.25, 0.5, 0.2, 0.2, 0.90),
+        Detection(24, 0.50, 0.5, 0.1, 0.1, 0.80),
+    ]
+
+    details = match_detections(
+        gt,
+        preds,
+        width=100,
+        height=100,
+        group_thresholds={"ship": 0.5, "aircraft": 0.5, "vehicle": 0.1},
+    )
+
+    assert [(match.prediction_index, match.ground_truth_index, match.group) for match in details.matches] == [
+        (0, 0, "vehicle")
+    ]
+    assert details.false_positive_indexes == [1]
+    assert details.false_negative_indexes == [1]
 
 
 def test_evaluate_predictions_uses_configured_confidence(tmp_path: Path):
