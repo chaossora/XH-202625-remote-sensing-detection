@@ -1,0 +1,24 @@
+zip_path: 数据集.zip
+data_dir: data
+outputs_dir: outputs/vehicle_boost
+seed: 20260625
+train_limit: 1200
+val_limit: 240
+val_ratio: 0.18
+model: yolov8n.pt
+run_name: vehicle_boost
+imgsz: 768
+epochs: 30
+batch: 8
+device: 0
+conf: 0.001
+visualize_limit: 24
+split_strategy: stratified_groups
+required_val_groups: [ship, aircraft, vehicle]
+min_val_instances_per_group: 3
+min_train_instances_per_group: 3
+thresholds: [0.001, 0.005, 0.01, 0.05, 0.1, 0.25]
+class_groups:
+  ship: [0, 1, 2, 3]
+  aircraft: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+  vehicle: [24]

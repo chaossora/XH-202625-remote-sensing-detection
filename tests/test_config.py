@@ -109,3 +109,13 @@ def test_baseline_config_loads():
     assert config.required_val_groups == ["ship", "aircraft", "vehicle"]
     assert config.min_val_instances_per_group == 3
     assert config.min_train_instances_per_group == 3
+
+
+def test_vehicle_boost_config_loads():
+    config = load_config("configs/vehicle_boost.yaml")
+
+    assert config.outputs_dir == Path("outputs/vehicle_boost").resolve()
+    assert config.run_name == "vehicle_boost"
+    assert config.imgsz == 768
+    assert config.epochs == 30
+    assert config.device == "0"

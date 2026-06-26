@@ -32,7 +32,7 @@ class DemoConfig:
 
 
 def load_config(path: str | Path) -> DemoConfig:
-    config_path = Path(path)
+    config_path = Path(path).resolve()
     data = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
     base_dir = config_path.parent.parent
     required = [
