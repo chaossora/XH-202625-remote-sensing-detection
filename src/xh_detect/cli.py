@@ -78,6 +78,10 @@ from xh_detect.same_weight_multiscale import (
     fuse_same_weight_multiscale,
     load_same_weight_multiscale_policy,
 )
+from xh_detect.six_metric_selection import (
+    select_six_metric_candidate,
+    write_six_metric_selection,
+)
 from xh_detect.taxonomy import get_taxonomy
 from xh_detect.thresholds import (
     DEFAULT_THRESHOLD_GRID_TEXT,
@@ -1465,6 +1469,42 @@ def optimize_ranking_thresholds_command(
     except (TypeError, ValueError) as exc:
         raise typer.BadParameter(str(exc)) from exc
     typer.echo(str(paths["summary"]))
+
+
+@app.command("select-six-metric-checkpoint")
+def select_six_metric_checkpoint_command(
+    reports_dir: Annotated[Path, typer.Option(exists=True, file_okay=False)],
+    baseline_report: Annotated[Path, typer.Option(exists=True, dir_okay=False)],
+    output_path: Annotated[Path, typer.Option()] = Path(
+        "outputs/xh25/mksnet-gcd-combined/six-metric-selection.json"
+    ),
+    baseline_name: Annotated[str, typer.Option()] = "b90",
+    report_glob: Annotated[str, typer.Option()] = "*-1024.json",
+) -> None:
+    try:
+        candidates = {baseline_name: load_evaluation_report(baseline_report)}
+        for report_path in sorted(reports_dir.glob(report_glob)):
+            name = report_path.stem.removesuffix("-1024")
+            if name in candidates:
+                raise ValueError(f"duplicate six-metric candidate name: {name}")
+            candidates[name] = load_evaluation_report(report_path)
+        if len(candidates) == 1:
+            raise ValueError(f"no candidate reports matched {report_glob!r}")
+        selection = select_six_metric_candidate(candidates, baseline=baseline_name)
+        write_six_metric_selection(selection, output_path)
+    except (OSError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    typer.echo(
+        json.dumps(
+            {
+                "winner": selection.winner,
+                "baseline": selection.baseline,
+                "output": str(output_path),
+            },
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+    )
 
 
 @app.command("compare-experiments")

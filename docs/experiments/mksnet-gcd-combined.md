@@ -76,8 +76,10 @@ Do not continue a failed run or compare variants from different data manifests.
 ## Phase 2: Weight Interpolation
 
 Direct GCD training previously increased Recall together with ship background
-false positives. Interpolate each promising epoch back toward B90 instead of
-promoting `best.pt` directly.
+false positives. Do not treat Ultralytics `best.pt` as the competition endpoint.
+First evaluate every saved epoch with the same 1024 inference and postprocessing
+policy. Select the competition endpoint for each GCD variant from aircraft,
+ship, and vehicle Recall/FDR, then interpolate those endpoints back toward B90.
 
 Example:
 
@@ -94,6 +96,21 @@ done
 
 Repeat for saved epochs around the best epoch when the direct best checkpoint
 does not pass every frozen gate.
+
+After the reports are available, select candidates with the competition
+accuracy contract:
+
+```bash
+.venv/bin/xh-detect select-six-metric-checkpoint \
+  --reports-dir outputs/xh25/mksnet-gcd-combined/interpolation/reports \
+  --baseline-report outputs/xh25/mksnet-gcd-combined/b90-1024-report.json \
+  --output-path outputs/xh25/mksnet-gcd-combined/interpolation/selection.json
+```
+
+The selector applies the overall Recall/FDR hard gates, ranks the three Recall
+items high-to-low and the three FDR items low-to-high, rejects Pareto-dominated
+candidates, and uses wins/losses against B90 as deterministic tie breakers.
+B90 remains in the candidate set and wins when no interpolated model is better.
 
 ## Phase 3: Single-Checkpoint Promotion
 
