@@ -1,4 +1,4 @@
-# MKSNet-Lite + GCD + B90 + Same-Weight Multiscale
+# B90 MKSNet-Lite + GCD Adaptation + Same-Weight Multiscale
 
 ## Status
 
@@ -6,6 +6,10 @@ The RTX3090 competition-metric search completed on 2026-07-26. The result is to
 retain B90: neither a direct GCD epoch nor a B90/GCD interpolated checkpoint
 beat it under the six official accuracy ranking signals. No GCD checkpoint was
 promoted to multiscale validation.
+
+This is a conservative B90 adaptation experiment, not joint MKSNet + GCD
+training from a common pretrained start. The full-network epoch-1 experiment is
+defined in [mksnet-gcd-joint.md](mksnet-gcd-joint.md).
 
 The combined line contains all selected components:
 

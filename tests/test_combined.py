@@ -10,8 +10,10 @@ from torch import nn
 from xh_detect.combined import (
     MKSNET_LITE_BLOCK_INDICES,
     MKSNetGCDCheckpointInfo,
+    get_mksnet_gcd_joint_variant,
     inspect_mksnet_lite_checkpoint,
     train_mksnet_gcd_combined,
+    train_mksnet_gcd_joint,
 )
 from xh_detect.config import PipelineConfig
 from xh_detect.models.mksnet_lite import MKSNetLiteBlock
@@ -144,6 +146,102 @@ def test_train_mksnet_gcd_combined_enforces_full_recipe(
         warmup_epochs=0.0,
         warmup_bias_lr=0.0,
     )
+
+
+@pytest.mark.parametrize(
+    ("variant", "gcd_loss", "gcd_assignment", "assignment_weight"),
+    [
+        ("baseline", False, False, 1.0),
+        ("loss", True, False, 1.0),
+        ("blend025", True, True, 0.25),
+        ("full", True, True, 1.0),
+    ],
+)
+def test_joint_variants_define_matched_ablation(
+    variant: str,
+    gcd_loss: bool,
+    gcd_assignment: bool,
+    assignment_weight: float,
+) -> None:
+    recipe = get_mksnet_gcd_joint_variant(variant)
+
+    assert recipe.gcd_loss is gcd_loss
+    assert recipe.gcd_assignment is gcd_assignment
+    assert recipe.assignment_weight == assignment_weight
+
+
+@patch("xh_detect.combined.train_model")
+@patch("xh_detect.combined.inspect_mksnet_lite_checkpoint")
+def test_train_mksnet_gcd_joint_trains_all_layers_from_verified_common_seed(
+    inspect_checkpoint: Mock,
+    train_model: Mock,
+    tmp_path: Path,
+) -> None:
+    checkpoint = (tmp_path / "joint-seed.pt").resolve()
+    info = MKSNetGCDCheckpointInfo(
+        checkpoint=checkpoint,
+        sha256="b" * 64,
+        layers=26,
+        mks_blocks=(17, 21),
+        classes=25,
+    )
+    inspect_checkpoint.return_value = info
+
+    result = train_mksnet_gcd_joint(
+        tmp_path / "dataset.yaml",
+        checkpoint,
+        expected_sha256="b" * 64,
+        variant="blend025",
+    )
+
+    assert result.initial is info
+    assert result.variant.name == "blend025"
+    inspect_checkpoint.assert_called_once_with(
+        checkpoint,
+        expected_sha256="b" * 64,
+    )
+    train_model.assert_called_once_with(
+        str(tmp_path / "dataset.yaml"),
+        str(checkpoint),
+        80,
+        1024,
+        "0",
+        batch=8,
+        workers=4,
+        amp=False,
+        project="runs/train",
+        name="xh25-mksnet-gcd-joint-blend025-s42",
+        resume=False,
+        seed=42,
+        gcd_loss=True,
+        gcd_assignment=True,
+        gcd_assignment_weight=0.25,
+        optimizer="auto",
+        learning_rate=0.01,
+        save_period=1,
+        warmup_epochs=3.0,
+        warmup_bias_lr=0.1,
+    )
+    assert "freeze" not in train_model.call_args.kwargs
+
+
+@patch("xh_detect.combined.train_model")
+@patch("xh_detect.combined.inspect_mksnet_lite_checkpoint")
+def test_train_mksnet_gcd_joint_rejects_unknown_variant_before_loading_checkpoint(
+    inspect_checkpoint: Mock,
+    train_model: Mock,
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ValueError, match="baseline, loss, blend025, full"):
+        train_mksnet_gcd_joint(
+            tmp_path / "dataset.yaml",
+            tmp_path / "joint-seed.pt",
+            expected_sha256="b" * 64,
+            variant="unknown",
+        )
+
+    inspect_checkpoint.assert_not_called()
+    train_model.assert_not_called()
 
 
 @pytest.mark.parametrize("size", [1024, 1280, 1536])

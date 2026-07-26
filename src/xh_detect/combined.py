@@ -27,6 +27,48 @@ class MKSNetGCDCheckpointInfo:
     classes: int
 
 
+@dataclass(frozen=True)
+class MKSNetGCDJointVariant:
+    name: str
+    gcd_loss: bool
+    gcd_assignment: bool
+    assignment_weight: float
+
+
+@dataclass(frozen=True)
+class MKSNetGCDJointTrainingInfo:
+    initial: MKSNetGCDCheckpointInfo
+    variant: MKSNetGCDJointVariant
+
+
+MKSNET_GCD_JOINT_VARIANTS = {
+    "baseline": MKSNetGCDJointVariant(
+        name="baseline",
+        gcd_loss=False,
+        gcd_assignment=False,
+        assignment_weight=1.0,
+    ),
+    "loss": MKSNetGCDJointVariant(
+        name="loss",
+        gcd_loss=True,
+        gcd_assignment=False,
+        assignment_weight=1.0,
+    ),
+    "blend025": MKSNetGCDJointVariant(
+        name="blend025",
+        gcd_loss=True,
+        gcd_assignment=True,
+        assignment_weight=0.25,
+    ),
+    "full": MKSNetGCDJointVariant(
+        name="full",
+        gcd_loss=True,
+        gcd_assignment=True,
+        assignment_weight=1.0,
+    ),
+}
+
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -85,6 +127,64 @@ def inspect_mksnet_lite_checkpoint(
         mks_blocks=MKSNET_LITE_BLOCK_INDICES,
         classes=classes,
     )
+
+
+def get_mksnet_gcd_joint_variant(name: str) -> MKSNetGCDJointVariant:
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("joint variant must be a non-empty string")
+    normalized = name.strip().lower()
+    try:
+        return MKSNET_GCD_JOINT_VARIANTS[normalized]
+    except KeyError as exc:
+        choices = ", ".join(MKSNET_GCD_JOINT_VARIANTS)
+        raise ValueError(f"joint variant must be one of: {choices}") from exc
+
+
+def train_mksnet_gcd_joint(
+    dataset_yaml: Path,
+    initial_checkpoint: Path,
+    *,
+    expected_sha256: str,
+    variant: str,
+    epochs: int = 80,
+    image_size: int = 1024,
+    device: str = "0",
+    batch: int = 8,
+    workers: int = 4,
+    project: str = "runs/train",
+    name: str | None = None,
+    seed: int = 42,
+    learning_rate: float = 0.01,
+) -> MKSNetGCDJointTrainingInfo:
+    recipe = get_mksnet_gcd_joint_variant(variant)
+    info = inspect_mksnet_lite_checkpoint(
+        initial_checkpoint,
+        expected_sha256=expected_sha256,
+    )
+    run_name = name or f"xh25-mksnet-gcd-joint-{recipe.name}-s{seed}"
+    train_model(
+        str(dataset_yaml),
+        str(info.checkpoint),
+        epochs,
+        image_size,
+        device,
+        batch=batch,
+        workers=workers,
+        amp=False,
+        project=project,
+        name=run_name,
+        resume=False,
+        seed=seed,
+        gcd_loss=recipe.gcd_loss,
+        gcd_assignment=recipe.gcd_assignment,
+        gcd_assignment_weight=recipe.assignment_weight,
+        optimizer="auto",
+        learning_rate=learning_rate,
+        save_period=1,
+        warmup_epochs=3.0,
+        warmup_bias_lr=0.1,
+    )
+    return MKSNetGCDJointTrainingInfo(initial=info, variant=recipe)
 
 
 def train_mksnet_gcd_combined(

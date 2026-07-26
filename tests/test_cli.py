@@ -1881,6 +1881,91 @@ def test_train_mksnet_gcd_command_writes_verified_recipe(
     assert report["training"]["gcd_assignment_weight"] == 0.5
 
 
+@patch("xh_detect.cli.train_mksnet_gcd_joint")
+def test_train_mksnet_gcd_joint_command_writes_full_network_recipe(
+    train_joint: Mock,
+    tmp_path: Path,
+) -> None:
+    from xh_detect.combined import (
+        MKSNetGCDCheckpointInfo,
+        MKSNetGCDJointTrainingInfo,
+        MKSNetGCDJointVariant,
+    )
+
+    dataset = tmp_path / "dataset.yaml"
+    checkpoint = tmp_path / "joint-seed.pt"
+    project = tmp_path / "runs"
+    dataset.write_text("names: {}", encoding="utf-8")
+    checkpoint.write_bytes(b"joint-seed")
+    train_joint.return_value = MKSNetGCDJointTrainingInfo(
+        initial=MKSNetGCDCheckpointInfo(
+            checkpoint=checkpoint.resolve(),
+            sha256="b" * 64,
+            layers=26,
+            mks_blocks=(17, 21),
+            classes=25,
+        ),
+        variant=MKSNetGCDJointVariant(
+            name="full",
+            gcd_loss=True,
+            gcd_assignment=True,
+            assignment_weight=1.0,
+        ),
+    )
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "train-mksnet-gcd-joint",
+            "--dataset-yaml",
+            str(dataset),
+            "--initial-checkpoint",
+            str(checkpoint),
+            "--expected-sha256",
+            "b" * 64,
+            "--variant",
+            "full",
+            "--epochs",
+            "3",
+            "--device",
+            "cpu",
+            "--batch",
+            "2",
+            "--workers",
+            "0",
+            "--project",
+            str(project),
+            "--name",
+            "joint-smoke",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    train_joint.assert_called_once_with(
+        dataset,
+        checkpoint,
+        expected_sha256="b" * 64,
+        variant="full",
+        epochs=3,
+        image_size=1024,
+        device="cpu",
+        batch=2,
+        workers=0,
+        project=str(project),
+        name="joint-smoke",
+        seed=42,
+        learning_rate=0.01,
+    )
+    report = json.loads(
+        (project / "joint-smoke" / "joint-training.json").read_text(encoding="utf-8")
+    )
+    assert report["mode"] == "mksnet-gcd-joint-from-epoch-1"
+    assert report["initial_sha256"] == "b" * 64
+    assert report["training"]["variant"] == "full"
+    assert report["training"]["full_network_trainable"] is True
+    assert report["training"]["gcd_assignment_weight"] == 1.0
+
+
 def test_calibrate_thresholds_command_writes_passing_grouped_oof_artifacts(
     tmp_path: Path,
 ) -> None:

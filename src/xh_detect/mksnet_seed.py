@@ -37,6 +37,7 @@ class MKSNetSeedResult:
     target_layers: int
     transferred_layers: int
     transferred_state_values: int
+    skipped_layers: tuple[int, ...]
     identity_blocks: tuple[int, ...]
 
 
@@ -80,20 +81,32 @@ def _validate_architectures(source_layers: object, target_layers: object) -> Non
 def _copy_mapped_layers(
     source_layers: LayerContainer,
     target_layers: LayerContainer,
-) -> int:
+    *,
+    allow_detect_head_mismatch: bool,
+) -> tuple[int, int, tuple[int, ...]]:
+    transferred_layers = 0
     transferred_values = 0
+    skipped_layers: list[int] = []
     for target_index, source_index in MAIN_TO_MKS_LAYER_MAP.items():
         source_state = source_layers[source_index].state_dict()
         target_state = target_layers[target_index].state_dict()
         source_shapes = {name: tuple(value.shape) for name, value in source_state.items()}
         target_shapes = {name: tuple(value.shape) for name, value in target_state.items()}
         if source_shapes != target_shapes:
+            if (
+                allow_detect_head_mismatch
+                and target_index == 25
+                and source_index == 23
+            ):
+                skipped_layers.append(target_index)
+                continue
             raise ValueError(
                 f"layer state mismatch for main {source_index} -> MKSNet-Lite {target_index}"
             )
         target_layers[target_index].load_state_dict(source_state, strict=True)
+        transferred_layers += 1
         transferred_values += sum(value.numel() for value in source_state.values())
-    return transferred_values
+    return transferred_layers, transferred_values, tuple(skipped_layers)
 
 
 def _initialize_identity_blocks(target_layers: LayerContainer) -> None:
@@ -110,6 +123,7 @@ def initialize_mksnet_lite_from_main(
     output_checkpoint: Path,
     *,
     overwrite: bool = False,
+    allow_detect_head_mismatch: bool = False,
 ) -> MKSNetSeedResult:
     main_checkpoint = Path(main_checkpoint).resolve()
     model_yaml = Path(model_yaml).resolve()
@@ -120,6 +134,8 @@ def initialize_mksnet_lite_from_main(
         raise ValueError(f"MKSNet-Lite model YAML does not exist: {model_yaml}")
     if output_checkpoint.exists() and not overwrite:
         raise ValueError(f"output checkpoint already exists: {output_checkpoint}")
+    if not isinstance(allow_detect_head_mismatch, bool):
+        raise TypeError("allow_detect_head_mismatch must be a boolean")
 
     register_custom_modules()
     source = YOLO(str(main_checkpoint))
@@ -127,10 +143,19 @@ def initialize_mksnet_lite_from_main(
     source_layers = source.model.model
     target_layers = target.model.model
     _validate_architectures(source_layers, target_layers)
-    transferred_values = _copy_mapped_layers(source_layers, target_layers)
+    transferred_layers, transferred_values, skipped_layers = _copy_mapped_layers(
+        source_layers,
+        target_layers,
+        allow_detect_head_mismatch=allow_detect_head_mismatch,
+    )
     _initialize_identity_blocks(target_layers)
 
-    if hasattr(source.model, "names"):
+    source_names = getattr(source.model, "names", None)
+    target_names = getattr(target.model, "names", None)
+    target_classes = getattr(target.model, "nc", None)
+    if not isinstance(target_classes, int) and isinstance(target_names, dict):
+        target_classes = len(target_names)
+    if isinstance(source_names, dict) and len(source_names) == target_classes:
         target.model.names = dict(source.model.names)
     output_checkpoint.parent.mkdir(parents=True, exist_ok=True)
     target.save(str(output_checkpoint))
@@ -145,8 +170,9 @@ def initialize_mksnet_lite_from_main(
         output_sha256=_sha256(output_checkpoint),
         source_layers=len(source_layers),
         target_layers=len(target_layers),
-        transferred_layers=len(MAIN_TO_MKS_LAYER_MAP),
+        transferred_layers=transferred_layers,
         transferred_state_values=transferred_values,
+        skipped_layers=skipped_layers,
         identity_blocks=MKS_IDENTITY_LAYER_INDICES,
     )
 

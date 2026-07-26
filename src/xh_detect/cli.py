@@ -26,6 +26,7 @@ from xh_detect.calibration import (
 from xh_detect.combined import (
     B90_CHECKPOINT_SHA256,
     train_mksnet_gcd_combined,
+    train_mksnet_gcd_joint,
 )
 from xh_detect.compare import compare_experiments
 from xh_detect.competition import (
@@ -146,6 +147,7 @@ def init_mksnet_lite_from_main(
         "outputs/xh25/single-student/main-seeded-mksnet-lite.pt"
     ),
     overwrite: Annotated[bool, typer.Option()] = False,
+    allow_detect_head_mismatch: Annotated[bool, typer.Option()] = False,
 ) -> None:
     try:
         result = initialize_mksnet_lite_from_main(
@@ -153,6 +155,7 @@ def init_mksnet_lite_from_main(
             model_yaml,
             output_checkpoint,
             overwrite=overwrite,
+            allow_detect_head_mismatch=allow_detect_head_mismatch,
         )
     except (TypeError, ValueError, RuntimeError) as exc:
         raise typer.BadParameter(str(exc)) from exc
@@ -168,6 +171,86 @@ def init_mksnet_lite_from_main(
     report_path.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2),
         encoding="utf-8",
+    )
+    typer.echo(str(report_path))
+
+
+@app.command("train-mksnet-gcd-joint")
+def train_mksnet_gcd_joint_command(
+    dataset_yaml: Annotated[
+        Path,
+        typer.Option(exists=True, dir_okay=False),
+    ],
+    initial_checkpoint: Annotated[
+        Path,
+        typer.Option(exists=True, dir_okay=False),
+    ],
+    expected_sha256: Annotated[str, typer.Option()],
+    variant: Annotated[str, typer.Option()] = "baseline",
+    epochs: Annotated[int, typer.Option(min=1)] = 80,
+    image_size: Annotated[int, typer.Option(min=1)] = 1024,
+    device: Annotated[str, typer.Option()] = "0",
+    batch: Annotated[int, typer.Option(min=1)] = 8,
+    workers: Annotated[int, typer.Option(min=0)] = 4,
+    project: Annotated[str, typer.Option()] = "runs/train",
+    name: Annotated[str | None, typer.Option()] = None,
+    seed: Annotated[int, typer.Option(min=0)] = 42,
+    learning_rate: Annotated[float, typer.Option(min=0.0000001)] = 0.01,
+) -> None:
+    run_name = name or f"xh25-mksnet-gcd-joint-{variant.strip().lower()}-s{seed}"
+    try:
+        info = train_mksnet_gcd_joint(
+            dataset_yaml,
+            initial_checkpoint,
+            expected_sha256=expected_sha256,
+            variant=variant,
+            epochs=epochs,
+            image_size=image_size,
+            device=device,
+            batch=batch,
+            workers=workers,
+            project=project,
+            name=run_name,
+            seed=seed,
+            learning_rate=learning_rate,
+        )
+    except (OSError, TypeError, ValueError, RuntimeError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+    output_dir = Path(project).expanduser()
+    if not output_dir.is_absolute():
+        output_dir = Path.cwd() / output_dir
+    report_path = output_dir.resolve() / run_name / "joint-training.json"
+    _write_json(
+        report_path,
+        {
+            "mode": "mksnet-gcd-joint-from-epoch-1",
+            "initial_checkpoint": str(info.initial.checkpoint),
+            "initial_sha256": info.initial.sha256,
+            "architecture": {
+                "layers": info.initial.layers,
+                "mks_blocks": list(info.initial.mks_blocks),
+                "classes": info.initial.classes,
+            },
+            "training": {
+                "variant": info.variant.name,
+                "epochs": epochs,
+                "image_size": image_size,
+                "device": device,
+                "batch": batch,
+                "workers": workers,
+                "seed": seed,
+                "gcd_loss": info.variant.gcd_loss,
+                "gcd_assignment": info.variant.gcd_assignment,
+                "gcd_assignment_weight": info.variant.assignment_weight,
+                "full_network_trainable": True,
+                "optimizer": "auto",
+                "learning_rate": learning_rate,
+                "save_period": 1,
+                "warmup_epochs": 3.0,
+                "warmup_bias_lr": 0.1,
+            },
+        },
     )
     typer.echo(str(report_path))
 

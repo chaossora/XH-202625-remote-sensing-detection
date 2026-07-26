@@ -112,6 +112,10 @@ GCD 回归损失和可调 CIoU/GCD 标签分配，固定低学习率、冻结 ba
 完整矩阵、晋级门槛和复现命令见
 [MKSNet-Lite + GCD 组合实验](docs/experiments/mksnet-gcd-combined.md)。
 
+上述命令是 B90 适配实验。真正从第 1 个 epoch 联合优化 MKSNet-Lite 与 GCD、保持全
+网络可训练并让四组消融共享同一预训练起点的方案，见
+[MKSNet-Lite + GCD 联合训练](docs/experiments/mksnet-gcd-joint.md)。
+
 ## 4. MKSNet-Lite 实验
 
 `xh25-mksnet-lite` 是一个 MKSNet-inspired 中等改动实验。它保留现有
