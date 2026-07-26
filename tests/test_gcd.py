@@ -275,3 +275,37 @@ def test_gcd_detection_model_blends_both_yolo26_assignment_branches() -> None:
     assert isinstance(loss, E2ELoss)
     assert loss.one2many.assigner.assignment_weight == 0.5
     assert loss.one2one.assigner.assignment_weight == 0.5
+
+
+def test_gcd_detection_model_builds_mksnet_lite_architecture() -> None:
+    from xh_detect.models.gcd import (
+        GCDBboxLoss,
+        GCDDetectionModel,
+        GCDTaskAlignedAssigner,
+        GCDTrainingConfig,
+    )
+    from xh_detect.models.mksnet_lite import MKSNetLiteBlock
+
+    model = GCDDetectionModel(
+        "configs/models/xh25-yolo26s-mksnet-lite.yaml",
+        nc=25,
+        ch=3,
+        verbose=False,
+        gcd_config=GCDTrainingConfig(
+            use_loss=True,
+            use_assignment=True,
+            assignment_weight=0.25,
+        ),
+    )
+    model.args = SimpleNamespace()
+
+    assert isinstance(model.model[17], MKSNetLiteBlock)
+    assert isinstance(model.model[21], MKSNetLiteBlock)
+    loss = model.init_criterion()
+    assert isinstance(loss, E2ELoss)
+    assert isinstance(loss.one2many.bbox_loss, GCDBboxLoss)
+    assert isinstance(loss.one2one.bbox_loss, GCDBboxLoss)
+    assert isinstance(loss.one2many.assigner, GCDTaskAlignedAssigner)
+    assert isinstance(loss.one2one.assigner, GCDTaskAlignedAssigner)
+    assert loss.one2many.assigner.assignment_weight == 0.25
+    assert loss.one2one.assigner.assignment_weight == 0.25

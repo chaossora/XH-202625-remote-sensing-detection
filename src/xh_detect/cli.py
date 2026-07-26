@@ -23,6 +23,10 @@ from xh_detect.calibration import (
     write_calibration_artifacts,
     write_ship_override_calibration_artifacts,
 )
+from xh_detect.combined import (
+    B90_CHECKPOINT_SHA256,
+    train_mksnet_gcd_combined,
+)
 from xh_detect.compare import compare_experiments
 from xh_detect.competition import (
     load_evaluation_report,
@@ -195,6 +199,85 @@ def interpolate_checkpoints_command(
     report_path.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2),
         encoding="utf-8",
+    )
+    typer.echo(str(report_path))
+
+
+@app.command("train-mksnet-gcd")
+def train_mksnet_gcd_command(
+    dataset_yaml: Annotated[
+        Path,
+        typer.Option(exists=True, dir_okay=False),
+    ],
+    base_checkpoint: Annotated[
+        Path,
+        typer.Option(exists=True, dir_okay=False),
+    ] = Path("outputs/xh25/all-metrics-search/b90-multiscale/final/best-all-metrics.pt"),
+    expected_sha256: Annotated[str, typer.Option()] = B90_CHECKPOINT_SHA256,
+    epochs: Annotated[int, typer.Option(min=1)] = 10,
+    image_size: Annotated[int, typer.Option(min=1)] = 1024,
+    device: Annotated[str, typer.Option()] = "0",
+    batch: Annotated[int, typer.Option(min=1)] = 8,
+    workers: Annotated[int, typer.Option(min=0)] = 4,
+    project: Annotated[str, typer.Option()] = "runs/train",
+    name: Annotated[str, typer.Option()] = "xh25-b90-mksnet-gcd-blend025",
+    seed: Annotated[int, typer.Option(min=0)] = 42,
+    assignment_weight: Annotated[float, typer.Option(min=0.0, max=1.0)] = 0.25,
+    learning_rate: Annotated[float, typer.Option(min=0.0000001)] = 0.00001,
+    freeze: Annotated[int, typer.Option(min=0)] = 17,
+) -> None:
+    try:
+        info = train_mksnet_gcd_combined(
+            dataset_yaml,
+            base_checkpoint,
+            expected_sha256=expected_sha256,
+            epochs=epochs,
+            image_size=image_size,
+            device=device,
+            batch=batch,
+            workers=workers,
+            project=project,
+            name=name,
+            seed=seed,
+            assignment_weight=assignment_weight,
+            learning_rate=learning_rate,
+            freeze=freeze,
+        )
+    except (OSError, TypeError, ValueError, RuntimeError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+    output_dir = Path(project).expanduser()
+    if not output_dir.is_absolute():
+        output_dir = Path.cwd() / output_dir
+    report_path = output_dir.resolve() / name / "combined-training.json"
+    _write_json(
+        report_path,
+        {
+            "base_checkpoint": str(info.checkpoint),
+            "base_sha256": info.sha256,
+            "architecture": {
+                "layers": info.layers,
+                "mks_blocks": list(info.mks_blocks),
+                "classes": info.classes,
+            },
+            "training": {
+                "epochs": epochs,
+                "image_size": image_size,
+                "device": device,
+                "batch": batch,
+                "workers": workers,
+                "seed": seed,
+                "gcd_loss": True,
+                "gcd_assignment": True,
+                "gcd_assignment_weight": assignment_weight,
+                "optimizer": "AdamW",
+                "learning_rate": learning_rate,
+                "freeze": freeze,
+                "save_period": 1,
+                "warmup_epochs": 0.0,
+                "warmup_bias_lr": 0.0,
+            },
+        },
     )
     typer.echo(str(report_path))
 

@@ -11,6 +11,8 @@ from ultralytics.utils import RANK
 from ultralytics.utils.loss import BboxLoss, E2ELoss, v8DetectionLoss
 from ultralytics.utils.tal import TaskAlignedAssigner
 
+from xh_detect.models.ultralytics import register_custom_modules
+
 
 @dataclass(frozen=True)
 class GCDTrainingConfig:
@@ -212,6 +214,7 @@ class GCDDetectionModel(DetectionModel):
         gcd_config: GCDTrainingConfig,
     ) -> None:
         self.gcd_config = gcd_config
+        register_custom_modules()
         super().__init__(cfg=cfg, ch=ch, nc=nc, verbose=verbose)
 
     def init_criterion(self) -> E2ELoss | GCDDetectionLoss:

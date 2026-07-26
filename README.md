@@ -104,6 +104,14 @@ PyTorch，防止依赖解析器下载另一套 PyTorch/CUDA。普通 CPU 开发�
 实验演进、最终指标、复现命令和适用边界见
 [B90 同权重多尺度最优精度方案开发报告](docs/experiments/b90-all-metrics-development-report-zh.md)。
 
+### MKSNet-Lite + GCD 组合实验
+
+`train-mksnet-gcd` 以 SHA256 验证后的 B90 MKSNet-Lite 检查点为唯一初始化，同时启用
+GCD 回归损失和可调 CIoU/GCD 标签分配，固定低学习率、冻结 backbone、关闭 warmup 并
+保存每个 epoch。候选随后继续走权重插值和同权重三尺度融合，不会退回普通 YOLO26s。
+完整矩阵、晋级门槛和复现命令见
+[MKSNet-Lite + GCD 组合实验](docs/experiments/mksnet-gcd-combined.md)。
+
 ## 4. MKSNet-Lite 实验
 
 `xh25-mksnet-lite` 是一个 MKSNet-inspired 中等改动实验。它保留现有

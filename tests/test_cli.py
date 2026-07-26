@@ -1801,6 +1801,86 @@ def test_train_command_rejects_assignment_weight_without_gcd_assigner(
     train_model.assert_not_called()
 
 
+@patch("xh_detect.cli.train_mksnet_gcd_combined")
+def test_train_mksnet_gcd_command_writes_verified_recipe(
+    train_combined: Mock,
+    tmp_path: Path,
+) -> None:
+    from xh_detect.combined import MKSNetGCDCheckpointInfo
+
+    dataset = tmp_path / "dataset.yaml"
+    checkpoint = tmp_path / "b90.pt"
+    project = tmp_path / "runs"
+    dataset.write_text("names: {}", encoding="utf-8")
+    checkpoint.write_bytes(b"b90")
+    train_combined.return_value = MKSNetGCDCheckpointInfo(
+        checkpoint=checkpoint.resolve(),
+        sha256="a" * 64,
+        layers=26,
+        mks_blocks=(17, 21),
+        classes=25,
+    )
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "train-mksnet-gcd",
+            "--dataset-yaml",
+            str(dataset),
+            "--base-checkpoint",
+            str(checkpoint),
+            "--expected-sha256",
+            "a" * 64,
+            "--epochs",
+            "3",
+            "--device",
+            "cpu",
+            "--batch",
+            "2",
+            "--workers",
+            "0",
+            "--project",
+            str(project),
+            "--name",
+            "combined-smoke",
+            "--assignment-weight",
+            "0.5",
+            "--learning-rate",
+            "0.00002",
+            "--freeze",
+            "16",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    train_combined.assert_called_once_with(
+        dataset,
+        checkpoint,
+        expected_sha256="a" * 64,
+        epochs=3,
+        image_size=1024,
+        device="cpu",
+        batch=2,
+        workers=0,
+        project=str(project),
+        name="combined-smoke",
+        seed=42,
+        assignment_weight=0.5,
+        learning_rate=0.00002,
+        freeze=16,
+    )
+    report_path = project / "combined-smoke" / "combined-training.json"
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["base_sha256"] == "a" * 64
+    assert report["architecture"] == {
+        "layers": 26,
+        "mks_blocks": [17, 21],
+        "classes": 25,
+    }
+    assert report["training"]["gcd_loss"] is True
+    assert report["training"]["gcd_assignment_weight"] == 0.5
+
+
 def test_calibrate_thresholds_command_writes_passing_grouped_oof_artifacts(
     tmp_path: Path,
 ) -> None:

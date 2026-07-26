@@ -1,0 +1,168 @@
+# MKSNet-Lite + GCD + B90 + Same-Weight Multiscale
+
+## Status
+
+This document defines the combined experiment. It does not claim a new result
+until the RTX3090 training, checkpoint interpolation, fixed validation, and
+multiscale promotion gates have completed.
+
+The combined line contains all selected components:
+
+- YOLO26s HBB detector and XH25 25-class taxonomy;
+- MKSNet-Lite blocks at layers 17 and 21;
+- the verified B90 checkpoint as the only initialization;
+- GCD bounding-box loss while retaining DFL;
+- blended CIoU/GCD task assignment;
+- frozen backbone and low-learning-rate no-warmup fine-tuning;
+- interpolation back toward B90 to control regression;
+- one selected checkpoint used at 1024, 1280, and 1536;
+- deterministic class-group multiscale fusion.
+
+## Required Base
+
+Place the verified checkpoint at:
+
+```text
+outputs/xh25/all-metrics-search/b90-multiscale/final/best-all-metrics.pt
+```
+
+Required SHA256:
+
+```text
+f0b8c2dcf439437035d1f7afc2211443d411593a02a7f4ce9f5d6e5ad1423b17
+```
+
+`train-mksnet-gcd` refuses a different hash, a plain 24-layer YOLO26 model, a
+checkpoint without MKSNet-Lite at layers 17 and 21, or a non-XH25 class count.
+
+## Phase 1: Frozen Fine-Tuning Matrix
+
+All variants start from the same B90 checkpoint. Layers 0 through 16 stay
+frozen, which leaves both MKSNet-Lite blocks and the detector head trainable.
+The recipe fixes AdamW, LR `1e-5`, no warmup, no AMP, and saves every epoch.
+
+GCD loss is enabled in every variant. Assignment weight defines:
+
+| Weight | Regression | Assignment overlap | Purpose |
+| ---: | --- | --- | --- |
+| 0.00 | GCD + DFL | CIoU | loss-only control |
+| 0.25 | GCD + DFL | 0.75 CIoU + 0.25 GCD | low-risk combined candidate |
+| 1.00 | GCD + DFL | GCD | full paper endpoint |
+
+Run on the RTX3090:
+
+```bash
+for spec in loss:0.00 blend025:0.25 both:1.00; do
+  name="${spec%%:*}"
+  weight="${spec##*:}"
+  .venv/bin/xh-detect train-mksnet-gcd \
+    --dataset-yaml datasets/xh25/dataset.yaml \
+    --base-checkpoint outputs/xh25/all-metrics-search/b90-multiscale/final/best-all-metrics.pt \
+    --epochs 10 \
+    --image-size 1024 \
+    --device 0 \
+    --batch 8 \
+    --workers 4 \
+    --assignment-weight "$weight" \
+    --learning-rate 0.00001 \
+    --freeze 17 \
+    --project runs/train \
+    --name "xh25-b90-mksnet-gcd-${name}"
+done
+```
+
+Do not continue a failed run or compare variants from different data manifests.
+
+## Phase 2: Weight Interpolation
+
+Direct GCD training previously increased Recall together with ship background
+false positives. Interpolate each promising epoch back toward B90 instead of
+promoting `best.pt` directly.
+
+Example:
+
+```bash
+for alpha in 0.10 0.25 0.40 0.55 0.70 0.85 1.00; do
+  label="${alpha/./}"
+  .venv/bin/xh-detect interpolate-checkpoints \
+    --base-checkpoint outputs/xh25/all-metrics-search/b90-multiscale/final/best-all-metrics.pt \
+    --tuned-checkpoint runs/train/xh25-b90-mksnet-gcd-blend025/weights/best.pt \
+    --output-checkpoint "outputs/xh25/mksnet-gcd-combined/candidates/blend025-a${label}.pt" \
+    --alpha "$alpha"
+done
+```
+
+Repeat for saved epochs around the best epoch when the direct best checkpoint
+does not pass every frozen gate.
+
+## Phase 3: Single-Checkpoint Promotion
+
+Before multiscale inference, every candidate must be evaluated at 1024 against
+both comparison contracts:
+
+1. Ultralytics Precision, Recall, mAP50, and mAP50-95;
+2. aircraft, ship, and vehicle Recall/FDR with competition IoU thresholds.
+
+The frozen B90 values are:
+
+| Metric | B90 gate |
+| --- | ---: |
+| Precision | 0.943814 |
+| Recall | 0.934280 |
+| mAP50 | 0.954427 |
+| mAP50-95 | 0.773016 |
+| Aircraft Recall / FDR | 0.995994 / 0.011565 |
+| Ship Recall / FDR | 0.845771 / 0.147870 |
+| Vehicle Recall / FDR | 0.782051 / 0.175676 |
+
+AP values are single-checkpoint standard validation results. The six coarse
+values above are the final B90 multiscale values and therefore form the final,
+not the pre-multiscale, promotion contract. Keep the single-scale B90 reports
+beside candidate reports to avoid mixing those stages.
+
+Copy only the selected interpolated checkpoint to:
+
+```text
+outputs/xh25/mksnet-gcd-combined/final/best.pt
+```
+
+Record its SHA256 before inference.
+
+## Phase 4: Same-Weight Multiscale
+
+Generate raw low-threshold predictions from the selected single checkpoint:
+
+```bash
+for size in 1024 1280 1536; do
+  .venv/bin/xh-detect infer-dataset \
+    --images-dir datasets/xh25/images/val \
+    --image-map-json datasets/xh25/manifests/val-image-map.json \
+    --config-path "configs/xh25-mksnet-gcd-combined-${size}.yaml" \
+    --output-json "outputs/xh25/mksnet-gcd-combined/raw-${size}.json"
+done
+```
+
+Start diagnosis with the old B90 policy:
+
+```bash
+.venv/bin/xh-detect fuse-same-weight-multiscale \
+  --predictions-1024 outputs/xh25/mksnet-gcd-combined/raw-1024.json \
+  --predictions-1280 outputs/xh25/mksnet-gcd-combined/raw-1280.json \
+  --predictions-1536 outputs/xh25/mksnet-gcd-combined/raw-1536.json \
+  --image-map-json datasets/xh25/manifests/val-image-map.json \
+  --policy-yaml configs/xh25-mksnet-gcd-combined-fusion-seed.yaml \
+  --output-json outputs/xh25/mksnet-gcd-combined/predictions-seed-policy.json
+```
+
+The seed policy is not a final configuration. GCD changes confidence ordering,
+so class thresholds and supplement rules must be recalibrated and checked with
+source-grouped folds before promotion.
+
+## Stop Conditions
+
+- Reject a candidate that improves AP but cannot control ship FDR.
+- Reject a calibration with any infeasible fold or unstable threshold range.
+- Do not run 1280/1536 until a single-checkpoint candidate has a credible 1024
+  result.
+- Do not call the result final before RTX3090 end-to-end latency is measured.
+- Keep B90 unchanged as the rollback checkpoint throughout the experiment.
