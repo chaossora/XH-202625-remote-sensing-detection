@@ -2,9 +2,10 @@
 
 ## Status
 
-This document defines the combined experiment. It does not claim a new result
-until the RTX3090 training, checkpoint interpolation, fixed validation, and
-multiscale promotion gates have completed.
+The RTX3090 competition-metric search completed on 2026-07-26. The result is to
+retain B90: neither a direct GCD epoch nor a B90/GCD interpolated checkpoint
+beat it under the six official accuracy ranking signals. No GCD checkpoint was
+promoted to multiscale validation.
 
 The combined line contains all selected components:
 
@@ -17,6 +18,36 @@ The combined line contains all selected components:
 - interpolation back toward B90 to control regression;
 - one selected checkpoint used at 1024, 1280, and 1536;
 - deterministic class-group multiscale fusion.
+
+## Result
+
+The search first evaluated all 30 saved epochs from the loss-only,
+assignment-weight 0.25, and assignment-weight 1.00 runs with the same 1024
+inference and frozen B90 postprocessing policy. B90 remained the direct
+six-metric winner.
+
+Five complementary GCD epochs were then interpolated back toward B90 at
+`alpha=0.10, 0.25, 0.40, 0.55, 0.70, 0.85, 1.00`, producing 35 candidates.
+The selector included B90, applied the overall Recall/FDR hard gates, and
+ranked aircraft, ship, and vehicle Recall high-to-low and FDR low-to-high.
+
+| Candidate | Six-rank sum | W/L/T vs B90 | Aircraft R/FDR | Ship R/FDR | Vehicle R/FDR |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| B90 | **38** | 0/0/6 | 0.991988 / 0.011252 | 0.813433 / 0.148438 | 0.794872 / 0.225000 |
+| GCD-Loss epoch 4, alpha 0.85 | 72 | 2/2/2 | 0.990168 / 0.013425 | 0.813433 / 0.143979 | 0.794872 / 0.215190 |
+| GCD-Loss epoch 4, alpha 0.70 | 74 | 3/2/1 | 0.989075 / 0.013440 | 0.813433 / 0.143979 | 0.807692 / 0.212500 |
+| Full GCD epoch 5, alpha 1.00 | 116 | 2/4/0 | 0.991260 / 0.018038 | 0.820896 / 0.164557 | 0.833333 / 0.235294 |
+
+Lower FDR is better. Full GCD (`assignment_weight=1.00`) improved ship and
+vehicle Recall, but regressed aircraft Recall and all three FDR items. Its
+Ultralytics AP signal therefore did not make it the competition winner.
+
+The final selector artifact is
+`outputs/xh25/mksnet-gcd-combined/competition-interpolation/selection.json`.
+The promoted-path checkpoint was restored to B90 and verified against SHA256
+`f0b8c2dcf439437035d1f7afc2211443d411593a02a7f4ce9f5d6e5ad1423b17`.
+The rank sum is a model-selection proxy over this fixed candidate set; the
+official leaderboard rank also depends on other teams' submitted results.
 
 ## Required Base
 
